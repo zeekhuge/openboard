@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  OpenBoard app icon — "maskable" purpose.
+
+  A maskable icon is cropped to the platform's shape (a squircle on Android,
+  a circle on some launchers), so the artwork must survive the crop. The
+  background is therefore full-bleed with no rounded corners, and the motif
+  is scaled down to 62% so it stays inside the 80% safe zone that every
+  mask shape is guaranteed to preserve.
+
+  Same source geometry as icon.svg.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#2563eb" />
+  <g transform="translate(256 256) scale(0.62) translate(-256 -256)">
+    <g stroke="#ffffff" stroke-width="42" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M128 150 H341" />
+      <path d="M128 235 H277" />
+      <path d="M128 320 H213" />
+    </g>
+    <circle cx="331" cy="310" r="53" fill="#ffffff" />
+  </g>
+</svg>

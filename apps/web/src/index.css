@@ -176,6 +176,7 @@ select {
   display: flex;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background-color: var(--bg-app);
 }
@@ -184,6 +185,7 @@ select {
   width: var(--sidebar-width);
   min-width: var(--sidebar-width);
   height: 100vh;
+  height: 100dvh;
   background-color: var(--bg-sidebar);
   border-right: 1px solid var(--border-subtle);
   display: flex;
@@ -192,11 +194,16 @@ select {
   padding: var(--space-5) var(--space-4);
   user-select: none;
   z-index: var(--z-chrome);
+  /* The nav is taller than a short viewport (a phone in landscape is only
+     ~390px tall), so it has to scroll rather than run off the bottom. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .app-main-content {
   flex: 1;
   height: 100vh;
+  height: 100dvh;
   overflow-y: auto;
   overflow-x: hidden;
   background-color: var(--bg-app);
@@ -850,7 +857,10 @@ select {
 
 .boards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  /* `min(260px, 100%)` lets the track shrink below its 260px floor on a
+     narrow viewport. Without it the track overflows the column and the
+     cards get clipped by the parent's `overflow-x: hidden`. */
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
   gap: var(--space-6);
   position: relative;
 }
@@ -1407,6 +1417,7 @@ select {
   flex-direction: column;
   width: 100%;
   height: 100vh;
+  height: 100dvh;
   position: relative;
   background-color: #0a0a0d;
 }
@@ -1542,6 +1553,7 @@ select {
   align-items: center;
   justify-content: center;
   height: 100vh;
+  height: 100dvh;
   padding: var(--space-6);
   text-align: center;
 }
@@ -1575,6 +1587,7 @@ select {
   display: flex;
   width: 100%;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -1586,6 +1599,7 @@ select {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
 }
 
 .docs-nav-header {
@@ -1683,6 +1697,7 @@ select {
 .docs-content-panel {
   flex: 1;
   height: 100vh;
+  height: 100dvh;
   overflow-y: auto;
   padding: var(--space-8) var(--space-10);
 }
@@ -2216,8 +2231,25 @@ select {
   }
 }
 
-/* Responsive Breakpoints */
-@media (max-width: 900px) {
+/* ==========================================================================
+   Responsive Breakpoints
+
+   The shell switches between a docked sidebar and an off-canvas drawer.
+   The drawer takes over when the viewport is narrow OR short, because a
+   phone in landscape is wide (844px) but only ~390px tall — a docked
+   sidebar there would eat a quarter of the width and overflow vertically.
+
+   This query is mirrored in TypeScript as MOBILE_QUERY
+   (apps/web/src/hooks/useMediaQuery.ts). Keep the two in step.
+
+   NOTE: the full-height containers above use `100dvh`, not `100vh`. On a
+   phone `100vh` is the height the viewport WOULD have with the browser
+   chrome hidden, so a bottom-anchored toolbar (tldraw's) ends up underneath
+   the URL bar and looks clipped. `100dvh` tracks the real visible height.
+   ========================================================================== */
+
+/* Medium desktop: a docked sidebar still fits, just narrower. */
+@media (min-width: 901px) and (max-width: 1100px) {
   .app-sidebar {
     width: 210px;
     min-width: 210px;
@@ -2235,5 +2267,227 @@ select {
 
   .docs-content-panel {
     padding: var(--space-6) var(--space-6);
+  }
+}
+
+/* ==========================================================================
+   Mobile — phone & small-tablet layout
+   ========================================================================== */
+
+/* Touch devices have no hover state, so anything revealed by `:hover` never
+   becomes visible. The card actions (favorite, board menu) must therefore be
+   permanently visible, otherwise rename / duplicate / delete are unreachable
+   on a phone. */
+@media (hover: none) {
+  .card-favorite-btn,
+  .card-more-btn {
+    opacity: 1;
+  }
+}
+
+.mobile-topbar {
+  display: none;
+}
+
+@media (max-width: 900px), (max-height: 500px) {
+  :root {
+    --mobile-topbar-height: 52px;
+  }
+
+  .mobile-topbar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--mobile-topbar-height);
+    padding: 0 var(--space-4);
+    background-color: var(--bg-sidebar);
+    border-bottom: 1px solid var(--border-subtle);
+    z-index: calc(var(--z-chrome) + 1);
+  }
+
+  .mobile-topbar-title {
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: var(--text-primary);
+  }
+
+  .mobile-nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    flex-shrink: 0;
+  }
+
+  .mobile-nav-toggle:active {
+    background-color: var(--bg-surface-hover);
+  }
+
+  .mobile-nav-scrim {
+    position: fixed;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.55);
+    z-index: calc(var(--z-chrome) - 1);
+  }
+
+  /* The sidebar becomes an off-canvas drawer. `min-width` is reset because
+     the base rule pins it to 250px, which would prevent it from fitting a
+     narrow screen. */
+  .app-sidebar {
+    position: fixed;
+    top: var(--mobile-topbar-height);
+    bottom: 0;
+    left: 0;
+    width: min(280px, 84vw);
+    min-width: 0;
+    height: auto;
+    z-index: var(--z-chrome);
+    transform: translateX(-100%);
+    transition: transform var(--transition-base);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .app-sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  /* Reserve room for the fixed top bar. The board canvas runs full-bleed
+     with its own toolbar, so it keeps the full viewport height. */
+  .app-layout:not(.layout-board-mode) {
+    padding-top: var(--mobile-topbar-height);
+  }
+
+  .app-layout:not(.layout-board-mode) .app-main-content {
+    height: 100%;
+  }
+
+  .view-container {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  /* Title, subtitle and the create button each get their own row. */
+  .dashboard-top-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-4);
+  }
+
+  .dashboard-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+
+  .dashboard-toolbar > * {
+    max-width: none;
+  }
+
+  .sort-selector-wrapper {
+    justify-content: space-between;
+  }
+
+  .sort-select {
+    flex: 1;
+  }
+
+  /* The docs nav stacks above the article rather than taking a column. */
+  .docs-page-container {
+    flex-direction: column;
+  }
+
+  .docs-nav-panel {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    max-height: 38vh;
+    max-height: 38dvh;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .docs-content-panel {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  /* Board chrome: keep the toolbar to one line on a phone. */
+  .canvas-toolbar {
+    height: 48px;
+    padding: 0 var(--space-3);
+    gap: var(--space-3);
+  }
+
+  .canvas-toolbar-left {
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .canvas-title-display,
+  .canvas-title-input {
+    max-width: 40vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .btn-back-dashboard span {
+    display: none;
+  }
+
+  /* The status dot carries the state; the word is redundant on a phone. */
+  .save-status-badge span:not(.save-status-dot):not(.save-status-spinner) {
+    display: none;
+  }
+
+  .toast-viewport {
+    left: var(--space-3);
+    right: var(--space-3);
+    bottom: var(--space-3);
+  }
+
+  .toast-card {
+    min-width: 0;
+    max-width: none;
+  }
+
+  .modal-backdrop {
+    padding: var(--space-4);
+  }
+
+  .modal-header,
+  .modal-body {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+}
+
+/* Short viewports — a phone held in landscape. Vertical space is scarce, so
+   the chrome gives some of it back: a slimmer top bar and a slimmer board
+   toolbar leave more of the canvas visible. */
+@media (max-height: 500px) {
+  :root {
+    --mobile-topbar-height: 44px;
+  }
+
+  .mobile-nav-toggle {
+    width: 32px;
+    height: 32px;
+  }
+
+  .canvas-toolbar {
+    height: 40px;
+  }
+
+  .app-sidebar {
+    padding-top: var(--space-4);
+    padding-bottom: var(--space-4);
   }
 }

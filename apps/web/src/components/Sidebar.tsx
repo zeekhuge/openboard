@@ -12,7 +12,7 @@ import {
   IconPlus,
 } from './icons/Icons.js';
 
-export const Sidebar: React.FC = () => {
+export const Sidebar: React.FC<{ isOpen?: boolean }> = ({ isOpen = false }) => {
   const { isConnected, data } = useHealthCheck();
   const location = useLocation();
   const navigate = useNavigate();
@@ -33,7 +33,7 @@ export const Sidebar: React.FC = () => {
   };
 
   return (
-    <aside className="app-sidebar">
+    <aside id="app-sidebar" className={`app-sidebar ${isOpen ? 'is-open' : ''}`}>
       <div className="sidebar-top">
         <div className="sidebar-brand">
           <span className="sidebar-brand-icon">

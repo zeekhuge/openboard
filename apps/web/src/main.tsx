@@ -15,3 +15,17 @@ if (rootElement) {
     </React.StrictMode>,
   );
 }
+
+// Register the service worker that backs the installed PWA.
+//
+// Registration only happens in a secure context (HTTPS, or localhost), so
+// this is a no-op when the app is served over plain HTTP on a LAN address.
+// The worker is registered from the site root so its scope covers the whole
+// app, including the /board/:id routes.
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((error) => {
+      console.warn('[OpenBoard] Service worker registration failed:', error);
+    });
+  });
+}

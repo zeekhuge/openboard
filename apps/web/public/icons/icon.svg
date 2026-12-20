@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  OpenBoard app icon — "any" purpose.
+
+  Geometry is lifted from the app's own IconLogo component
+  (apps/web/src/components/icons/Icons.tsx), scaled from its 24x24 viewBox to
+  512 and re-centred so the motif fills the tile rather than sitting inside
+  the 3px inset the inline glyph needs.
+
+  The blue is the product's accent (--accent: #2563eb) and the white mark is
+  the same "three lines and a dot" motif used in the sidebar and favicon, so
+  the installed icon matches the running app.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#2563eb" />
+  <g stroke="#ffffff" stroke-width="42" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M128 150 H341" />
+    <path d="M128 235 H277" />
+    <path d="M128 320 H213" />
+  </g>
+  <circle cx="331" cy="310" r="53" fill="#ffffff" />
+</svg>

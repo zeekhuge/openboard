@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist tsconfig.tsbuildinfo",
     "typecheck": "tsc --noEmit",
+    "generate:icons": "bash scripts/generate-icons.sh",
     "test": "npx tsx --test --test-force-exit src/canvas/__tests__/index.test.ts"
   },
   "dependencies": {
