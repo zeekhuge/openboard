@@ -35,6 +35,25 @@ export function saveBoardDocument(
 }
 
 /**
+ * Persists a board document while the page is going away.
+ *
+ * A keepalive request is the only one the browser lets outlive the page, and
+ * it caps the body at around 64 KB, so a board document that runs to a few
+ * hundred kilobytes may not fit into one.
+ */
+export function saveBoardDocumentOnUnload(
+  boardId: BoardId,
+  payload: BoardSavePayload,
+): Promise<Response> {
+  return mutatingFetch(`/api/boards/${boardId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    keepalive: true,
+  });
+}
+
+/**
  * Uploads the rendered preview of a board.
  *
  * The preview travels on its own, so the write touches nothing but the

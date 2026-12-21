@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BoardPreviewUploader, PREVIEW_UPLOAD_INTERVAL_MS } from '../preview.js';
 import { createTestCanvas } from '../../test-support/canvas.js';
+import { FakeClock } from '../../test-support/clock.js';
 import { FakeSessionStorage } from '../../test-support/session-storage.js';
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -10,35 +11,6 @@ interface CapturedRequest {
   url: string;
   method: string;
   body: Record<string, unknown>;
-}
-
-/**
- * A clock the test drives by hand, so a throttle can be exercised without
- * waiting for it.
- */
-class FakeClock {
-  private current = 0;
-  private readonly timers = new Map<number, { at: number; callback: () => void }>();
-  private nextId = 1;
-
-  now = (): number => this.current;
-
-  schedule = (callback: () => void, delayMs: number): (() => void) => {
-    const id = this.nextId++;
-    this.timers.set(id, { at: this.current + delayMs, callback });
-    return () => {
-      this.timers.delete(id);
-    };
-  };
-
-  advance(ms: number): void {
-    this.current += ms;
-    const due = [...this.timers.entries()].filter(([, timer]) => timer.at <= this.current);
-    for (const [id, timer] of due) {
-      this.timers.delete(id);
-      timer.callback();
-    }
-  }
 }
 
 /**

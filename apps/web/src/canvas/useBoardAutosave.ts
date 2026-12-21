@@ -69,7 +69,7 @@ export function useBoardAutosave({
       debounceMs,
       onStatusChange: (status) => {
         setSaveStatus(status);
-        if (status === 'saving') {
+        if (status === 'saving' || status === 'unsaved') {
           setErrorMessage(null);
         }
       },
@@ -84,6 +84,8 @@ export function useBoardAutosave({
     autosave.start();
 
     return () => {
+      // Leaving the board must not throw the last edits away.
+      void autosave.flush();
       autosave.stop();
       autosaveRef.current = null;
     };
