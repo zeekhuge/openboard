@@ -2,6 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import express, { type Express, type Request, type Response, type NextFunction } from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import { BoardService, CanvasService, BoardEventBus } from '@openboard/core';
 import { createBoardRepository, type BoardRepository, type BoardStorage } from '@openboard/storage';
@@ -30,6 +31,12 @@ export interface RunningServerInfo {
   host: string;
   url: string;
 }
+
+/**
+ * Responses shorter than this are sent as they are: below this size the
+ * compression overhead outweighs the saving.
+ */
+const COMPRESSION_THRESHOLD_BYTES = 1024;
 
 /**
  * OpenBoardServer encapsulates the local Node HTTP backend.
@@ -73,6 +80,9 @@ export class OpenBoardServer {
   }
 
   private setupMiddleware(): void {
+    // Compression comes first so every response travels encoded when the
+    // client accepts an encoding, the live-update stream included.
+    this.app.use(compression({ threshold: COMPRESSION_THRESHOLD_BYTES }));
     this.app.use(cors());
     this.app.use(express.json({ limit: '10mb' }));
   }

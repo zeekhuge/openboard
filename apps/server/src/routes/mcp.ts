@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import type { OpenBoardMcpServer } from '@openboard/mcp';
 import type { JsonRpcRequest } from '@openboard/mcp';
+import { compressEventStream, flushEventStream } from './event-stream.js';
 
 interface SseSession {
   id: string;
@@ -141,6 +142,7 @@ export function createMcpRouter(mcpServer: OpenBoardMcpServer): Router {
   });
 
   // 3. MCP Server-Sent Events (SSE) Transport Endpoint
+  router.use('/sse', compressEventStream);
   router.get('/sse', (req: Request, res: Response) => {
     const sessionId = randomUUID();
 
@@ -152,6 +154,7 @@ export function createMcpRouter(mcpServer: OpenBoardMcpServer): Router {
     });
 
     res.write(`event: endpoint\ndata: /api/mcp?sessionId=${sessionId}\n\n`);
+    flushEventStream(res);
 
     const session: SseSession = {
       id: sessionId,
@@ -163,6 +166,7 @@ export function createMcpRouter(mcpServer: OpenBoardMcpServer): Router {
 
     const keepAliveInterval = setInterval(() => {
       res.write(': keepalive\n\n');
+      flushEventStream(res);
     }, 15000);
 
     req.on('close', () => {

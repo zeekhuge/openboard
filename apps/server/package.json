@@ -24,10 +24,12 @@
     "@openboard/mcp": "*",
     "@openboard/shared": "*",
     "@openboard/storage": "*",
+    "compression": "^1.8.2",
     "cors": "^2.8.5",
     "express": "^4.21.2"
   },
   "devDependencies": {
+    "@types/compression": "^1.8.1",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "typescript": "^5.7.3"
