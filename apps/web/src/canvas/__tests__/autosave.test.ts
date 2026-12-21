@@ -137,3 +137,81 @@ test('a change made while a save is in flight is saved by a second request', asy
     globalThis.sessionStorage = originalSessionStorage;
   }
 });
+
+test('a change the server stored stops counting as pending', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalSessionStorage = globalThis.sessionStorage;
+
+  try {
+    globalThis.sessionStorage = new FakeSessionStorage() as unknown as Storage;
+
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ success: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })) as unknown as typeof fetch;
+
+    const { controller, drawShape, shapeIds } = createTestCanvas();
+    const autosave = new BoardAutosave({
+      boardId: 'board-1',
+      getController: () => controller,
+      debounceMs: 0,
+    });
+    autosave.start();
+
+    drawShape('shape:mine');
+    await delay(80);
+
+    controller.mergeRemoteDocument({ schemaVersion: 1, records: {} });
+
+    assert.deepEqual(
+      shapeIds(),
+      [],
+      'a change the server stored is no longer pending, so a remote document may replace it',
+    );
+
+    autosave.stop();
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.sessionStorage = originalSessionStorage;
+  }
+});
+
+test('a change the server rejected keeps counting as pending', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalSessionStorage = globalThis.sessionStorage;
+
+  try {
+    globalThis.sessionStorage = new FakeSessionStorage() as unknown as Storage;
+
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: { message: 'Save rejected' } }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      })) as unknown as typeof fetch;
+
+    const { controller, drawShape, shapeIds } = createTestCanvas();
+    const autosave = new BoardAutosave({
+      boardId: 'board-1',
+      getController: () => controller,
+      debounceMs: 0,
+    });
+    autosave.start();
+
+    drawShape('shape:mine');
+    await delay(80);
+
+    controller.mergeRemoteDocument({ schemaVersion: 1, records: {} });
+
+    assert.deepEqual(
+      shapeIds(),
+      ['shape:mine'],
+      'a change the server rejected must stay pending, so a remote document may not replace it',
+    );
+
+    autosave.stop();
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.sessionStorage = originalSessionStorage;
+  }
+});

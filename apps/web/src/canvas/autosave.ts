@@ -1,6 +1,6 @@
 import type { BoardDocument, BoardId } from '@openboard/shared';
 import { saveBoardDocument } from '../api/boards.js';
-import type { BoardCanvasController } from './controller.js';
+import type { BoardCanvasController, DocumentCapture } from './controller.js';
 
 export type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error';
 
@@ -84,9 +84,9 @@ export class BoardAutosave {
     if (!controller) return true;
 
     try {
-      const doc = controller.getDocument();
+      const capture = controller.captureDocument();
       this.hasPendingChanges = false;
-      return await this.saveDocument(doc);
+      return await this.saveDocument(controller, capture);
     } catch {
       return false;
     }
@@ -105,30 +105,29 @@ export class BoardAutosave {
       if (!controller) return;
 
       try {
-        const doc = controller.getDocument();
+        const capture = controller.captureDocument();
         this.hasPendingChanges = false;
-        void this.saveDocument(doc);
+        void this.saveDocument(controller, capture);
       } catch (err) {
         console.error('[BoardAutosave] Failed to extract document for saving:', err);
       }
     }, this.debounceMs);
   }
 
-  private async saveDocument(doc: BoardDocument): Promise<boolean> {
+  private async saveDocument(
+    controller: BoardCanvasController,
+    capture: DocumentCapture,
+  ): Promise<boolean> {
     this.isSaving = true;
     this.setStatus('saving');
 
     try {
-      let thumbnail: string | null | undefined = undefined;
-      const controller = this.getController();
-      if (controller) {
-        thumbnail = await controller.generateThumbnailSvg().catch(() => null);
-      }
+      const thumbnail: string | null = await controller.generateThumbnailSvg().catch(() => null);
 
-      const payload: { document: BoardDocument; thumbnail?: string | null } = { document: doc };
-      if (thumbnail !== undefined) {
-        payload.thumbnail = thumbnail;
-      }
+      const payload: { document: BoardDocument; thumbnail?: string | null } = {
+        document: capture.document,
+        thumbnail,
+      };
 
       const response = await saveBoardDocument(this.boardId, payload);
 
@@ -136,6 +135,10 @@ export class BoardAutosave {
         const body = await response.json().catch(() => ({}));
         throw new Error(body?.error?.message || `Server returned status ${response.status}`);
       }
+
+      // The save covered the changes made before its capture, so those records
+      // stop counting as pending. A record changed during the save keeps counting.
+      controller.acknowledgeSaved(capture.pendingToken);
 
       this.isSaving = false;
 

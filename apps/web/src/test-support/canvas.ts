@@ -7,11 +7,20 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.cancelAnimationFrame = (id: number) => clearTimeout(id);
 }
 
+export interface TestCanvasOptions {
+  /** Shapes the canvas starts with, as if the server had already stored them. */
+  shapes?: string[];
+}
+
 export interface TestCanvas {
   store: TLStore;
   controller: BoardCanvasController;
   /** Adds a rectangle to the canvas the way a user draw would. */
   drawShape: (id: string) => void;
+  /** Changes a rectangle on the canvas the way a user edit would. */
+  updateShape: (id: string, patch: Record<string, unknown>) => void;
+  /** Removes a rectangle from the canvas the way a user delete would. */
+  removeShape: (id: string) => void;
   /** The ids of the shapes currently on the canvas. */
   shapeIds: () => string[];
 }
@@ -19,20 +28,29 @@ export interface TestCanvas {
 /**
  * Builds a canvas backed by a real tldraw store, so a test can assert on the
  * canvas contents instead of on the calls made to apply a document.
+ *
+ * The shapes given as options are in place before the controller attaches, so
+ * they count as stored work rather than as changes the author has to save.
  */
-export function createTestCanvas(): TestCanvas {
+export function createTestCanvas(options: TestCanvasOptions = {}): TestCanvas {
   const store = createTLStore();
+
+  const initialRecords: Record<string, unknown> = {
+    'document:document': {
+      typeName: 'document',
+      id: 'document:document',
+      name: '',
+      meta: {},
+      gridSize: 10,
+    },
+    'page:page': { typeName: 'page', id: 'page:page', name: 'Page 1', index: 'a1', meta: {} },
+  };
+  for (const id of options.shapes ?? []) {
+    initialRecords[id] = createRectangle(id);
+  }
+
   store.loadStoreSnapshot({
-    store: {
-      'document:document': {
-        typeName: 'document',
-        id: 'document:document',
-        name: '',
-        meta: {},
-        gridSize: 10,
-      },
-      'page:page': { typeName: 'page', id: 'page:page', name: 'Page 1', index: 'a1', meta: {} },
-    } as any,
+    store: initialRecords as any,
     schema: store.schema.serialize(),
   });
 
@@ -50,12 +68,24 @@ export function createTestCanvas(): TestCanvas {
     store.put([createRectangle(id) as unknown as TLRecord]);
   };
 
+  const updateShape = (id: string, patch: Record<string, unknown>): void => {
+    const current = store.get(id as any) as Record<string, unknown> | undefined;
+    if (!current) {
+      throw new Error(`Cannot update missing shape ${id}`);
+    }
+    store.put([{ ...current, ...patch } as unknown as TLRecord]);
+  };
+
+  const removeShape = (id: string): void => {
+    store.remove([id as any]);
+  };
+
   const shapeIds = (): string[] =>
     Object.keys(store.getStoreSnapshot('document').store)
       .filter((id) => id.startsWith('shape:'))
       .sort();
 
-  return { store, controller, drawShape, shapeIds };
+  return { store, controller, drawShape, updateShape, removeShape, shapeIds };
 }
 
 /**
