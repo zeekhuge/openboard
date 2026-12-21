@@ -10,9 +10,10 @@ import {
   IconTrash,
   IconRestore,
   IconClose,
-  IconGrid,
 } from './icons/Icons.js';
+import { BoardThumbnail } from './BoardThumbnail.js';
 import { toThumbnailImageSource } from './boardThumbnail.js';
+import { useBoardThumbnail } from '../hooks/useBoardThumbnail.js';
 
 export interface BoardCardProps {
   board: BoardSummary;
@@ -78,10 +79,13 @@ export const BoardCard: React.FC<BoardCardProps> = ({
   const menuRef = useRef<HTMLDivElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
 
+  // The preview is fetched once the card comes into view, and then kept.
+  const { thumbnail, elementRef } = useBoardThumbnail(board.id);
+
   // The preview is encoded once per stored preview, not once per render.
   const previewSource = useMemo(
-    () => (board.thumbnail ? toThumbnailImageSource(board.thumbnail) : null),
-    [board.thumbnail],
+    () => (thumbnail ? toThumbnailImageSource(thumbnail) : null),
+    [thumbnail],
   );
 
   // Close context menu on outside click or Escape
@@ -151,22 +155,8 @@ export const BoardCard: React.FC<BoardCardProps> = ({
     >
       {/* Thumbnail Area with inner clipping to prevent menu cutoff */}
       <div className="board-card-thumbnail-wrapper">
-        <div className="board-card-thumbnail-inner">
-          {previewSource ? (
-            <img
-              src={previewSource}
-              alt={`${board.name} preview`}
-              className="board-card-thumbnail-img"
-              loading="lazy"
-            />
-          ) : (
-            <div className="board-card-thumbnail-placeholder">
-              <div className="thumbnail-grid-lines" />
-              <span className="thumbnail-placeholder-icon">
-                <IconGrid size={24} />
-              </span>
-            </div>
-          )}
+        <div className="board-card-thumbnail-inner" ref={elementRef}>
+          <BoardThumbnail source={previewSource} alt={`${board.name} preview`} />
         </div>
 
         {!isTrash && (

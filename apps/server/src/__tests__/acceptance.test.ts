@@ -119,10 +119,10 @@ test('Phase 4 Complete Acceptance Workflow - 24-Step Lifecycle & Persistence Acr
     const listAfterDrawJson = await listAfterDraw.json();
     assert.equal(listAfterDrawJson.data.length, 3);
 
-    // 9. Verify thumbnail and updated time
+    // 9. Verify the board is listed without its preview, and with its timestamp
     const updatedBoard1 = listAfterDrawJson.data.find((b: any) => b.id === board1Id);
     assert.ok(updatedBoard1);
-    assert.equal(updatedBoard1.thumbnail, mockSvgThumbnail);
+    assert.ok(!Object.hasOwn(updatedBoard1, 'thumbnail'), 'the board list must carry no preview');
     assert.ok(new Date(updatedBoard1.updatedAt).getTime() > 0);
 
     // 10. Favorite SaaS Architecture
@@ -226,7 +226,11 @@ test('Phase 4 Complete Acceptance Workflow - 24-Step Lifecycle & Persistence Acr
     assert.ok(saas);
     assert.equal(saas.name, 'SaaS Architecture');
     assert.equal(saas.favorite, true);
-    assert.equal(saas.thumbnail, mockSvgThumbnail);
+    assert.ok(!Object.hasOwn(saas, 'thumbnail'), 'the board list must carry no preview');
+
+    // The preview itself survived the restart
+    const saasDetail = (await (await fetch(`${info.url}/api/boards/${board1Id}`)).json()).data;
+    assert.equal(saasDetail.metadata.thumbnail, mockSvgThumbnail);
 
     const agent = postRestartJson.data.find((b: any) => b.id === board3Id);
     assert.ok(agent);
@@ -405,13 +409,100 @@ test('Board previews - a preview upload leaves the canvas document and its revis
       'a preview upload must leave the board timestamp alone',
     );
 
-    // The dashboard still carries the preview
+    // The dashboard fetches the preview on its own, board by board
     const listRes = await fetch(`${api}/api/boards`);
     assert.equal(listRes.status, 200);
     const list = (await listRes.json()).data;
     const summary = list.find((entry: { id: string }) => entry.id === boardId);
     assert.ok(summary);
-    assert.equal(summary.thumbnail, preview, 'the board list must carry the preview');
+    assert.ok(!Object.hasOwn(summary, 'thumbnail'), 'the board list must carry no preview');
+
+    const thumbnailRes = await fetch(`${api}/api/boards/${boardId}/thumbnail`);
+    assert.equal(thumbnailRes.status, 200);
+    const thumbnail = (await thumbnailRes.json()).data;
+    assert.equal(thumbnail.thumbnail, preview, 'the preview must be fetched on its own');
+  } finally {
+    await server.stop();
+    repository.close();
+  }
+});
+
+test('Dashboard previews - the board list carries no preview and each preview is fetched on its own', async () => {
+  const repository = new SQLiteBoardRepository({ dbPath: ':memory:' });
+  const server = createOpenBoardServer({ port: 0, repository });
+  const info = await server.start(0);
+  const api = info.url;
+
+  const preview = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" /></svg>';
+
+  try {
+    const createRes = await fetch(`${api}/api/boards`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'With Preview', description: 'Has a preview' }),
+    });
+    assert.equal(createRes.status, 201);
+    const withPreview = (await createRes.json()).data;
+    const withPreviewId = withPreview.metadata.id;
+
+    const bareRes = await fetch(`${api}/api/boards`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Without Preview' }),
+    });
+    assert.equal(bareRes.status, 201);
+    const withoutPreview = (await bareRes.json()).data;
+    const withoutPreviewId = withoutPreview.metadata.id;
+
+    const previewRes = await fetch(`${api}/api/boards/${withPreviewId}/thumbnail`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ thumbnail: preview }),
+    });
+    assert.equal(previewRes.status, 200);
+
+    // The list carries no preview, but everything a card needs to draw itself
+    const listRes = await fetch(`${api}/api/boards`);
+    assert.equal(listRes.status, 200);
+    const list = (await listRes.json()).data;
+    assert.equal(list.length, 2);
+
+    for (const summary of list) {
+      assert.ok(!Object.hasOwn(summary, 'thumbnail'), 'the board list must carry no preview');
+      assert.equal(typeof summary.id, 'string');
+      assert.equal(typeof summary.name, 'string');
+      assert.equal(typeof summary.favorite, 'boolean');
+      assert.equal(typeof summary.updatedAt, 'string');
+      assert.ok(!Number.isNaN(new Date(summary.updatedAt).getTime()));
+    }
+
+    const listed = list.find((entry: { id: string }) => entry.id === withPreviewId);
+    assert.ok(listed);
+    assert.equal(listed.name, 'With Preview');
+    assert.equal(listed.description, 'Has a preview');
+    assert.equal(listed.favorite, false);
+
+    // A card asks the server for the preview of the board it draws
+    const fetchedRes = await fetch(`${api}/api/boards/${withPreviewId}/thumbnail`);
+    assert.equal(fetchedRes.status, 200);
+    const fetched = (await fetchedRes.json()).data;
+    assert.equal(fetched.thumbnail, preview);
+
+    // A board without a preview answers with nothing, so its card keeps its placeholder
+    const bareRes2 = await fetch(`${api}/api/boards/${withoutPreviewId}/thumbnail`);
+    assert.equal(bareRes2.status, 200);
+    const bare = (await bareRes2.json()).data;
+    assert.equal(bare.thumbnail, null);
+
+    // A board that does not exist is still a missing board
+    const missingRes = await fetch(`${api}/api/boards/does-not-exist/thumbnail`);
+    assert.equal(missingRes.status, 404);
+
+    // The board detail keeps its preview
+    const detailRes = await fetch(`${api}/api/boards/${withPreviewId}`);
+    assert.equal(detailRes.status, 200);
+    const detail = (await detailRes.json()).data;
+    assert.equal(detail.metadata.thumbnail, preview, 'the board detail must keep its preview');
   } finally {
     await server.stop();
     repository.close();

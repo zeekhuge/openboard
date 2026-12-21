@@ -38,7 +38,6 @@ export class MemoryBoardRepository implements BoardRepository {
       createdAt: b.metadata.createdAt,
       updatedAt: b.metadata.updatedAt,
       favorite: b.metadata.favorite,
-      thumbnail: b.metadata.thumbnail,
       description: b.metadata.description,
     }));
 

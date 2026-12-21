@@ -40,7 +40,6 @@ interface BoardSummaryRow {
   created_at: string;
   updated_at: string;
   favorite: number;
-  thumbnail: string | null;
 }
 
 /**
@@ -174,7 +173,7 @@ export class SQLiteBoardRepository implements BoardRepository {
       const sortDirection = options.sortDirection === 'asc' ? 'ASC' : 'DESC';
 
       const sql = `
-        SELECT id, name, description, created_at, updated_at, favorite, thumbnail
+        SELECT id, name, description, created_at, updated_at, favorite
         FROM boards
         ${whereClause}
         ORDER BY ${sortColumn} ${sortDirection}
@@ -331,7 +330,6 @@ export class SQLiteBoardRepository implements BoardRepository {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       favorite: Boolean(row.favorite),
-      thumbnail: row.thumbnail,
       description: row.description ?? undefined,
     };
   }

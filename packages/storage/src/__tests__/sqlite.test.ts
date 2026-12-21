@@ -243,7 +243,10 @@ test('SQLiteBoardRepository - a preview update touches the preview alone', async
   );
 
   const summaries = await repository.listBoards();
-  assert.equal(summaries[0]?.thumbnail, preview, 'the board list must carry the preview');
+  assert.ok(
+    !Object.hasOwn(summaries[0] ?? {}, 'thumbnail'),
+    'the board list must carry no preview',
+  );
 
   repository.close();
 });

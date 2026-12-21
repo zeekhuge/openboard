@@ -63,6 +63,19 @@ export function createBoardsRouter(boardService: BoardService): Router {
     }
   });
 
+  // GET /api/boards/:id/thumbnail
+  router.get('/:id/thumbnail', async (req, res, next) => {
+    try {
+      const board = await boardService.getBoard(req.params.id);
+      res.status(200).json({
+        success: true,
+        data: { thumbnail: board.metadata.thumbnail ?? null },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // GET /api/boards/:id
   router.get('/:id', async (req, res, next) => {
     try {

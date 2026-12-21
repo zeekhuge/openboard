@@ -227,7 +227,7 @@ test('Live-update frames - metadata frames stay lean and document frames carry t
     const summary = list.find((entry: { id: string }) => entry.id === boardId);
     assert.ok(summary);
     assert.equal(summary.name, 'Renamed Over The Wire');
-    assert.equal(summary.thumbnail, preview);
+    assert.ok(!Object.hasOwn(summary, 'thumbnail'), 'the board list must carry no preview');
   } finally {
     abortController.abort();
     await server.stop();

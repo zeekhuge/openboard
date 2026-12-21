@@ -47,3 +47,20 @@ export function saveBoardThumbnail(boardId: BoardId, thumbnail: string | null): 
     body: JSON.stringify({ thumbnail }),
   });
 }
+
+/**
+ * Fetches the rendered preview of a board.
+ *
+ * The board list carries no preview, so a card asks for the one it needs. A
+ * board that has no preview yet answers with null.
+ */
+export async function fetchBoardThumbnail(boardId: BoardId): Promise<string | null> {
+  const response = await fetch(`/api/boards/${boardId}/thumbnail`);
+  if (!response.ok) {
+    return null;
+  }
+
+  const body = await response.json().catch(() => null);
+  const thumbnail = body?.data?.thumbnail;
+  return typeof thumbnail === 'string' && thumbnail.length > 0 ? thumbnail : null;
+}

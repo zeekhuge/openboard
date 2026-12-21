@@ -4,7 +4,11 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BoardSummary } from '@openboard/shared';
 import { BoardCard, formatRelativeTime } from '../../components/BoardCard.js';
+import { BoardThumbnail } from '../../components/BoardThumbnail.js';
 import { toThumbnailImageSource } from '../../components/boardThumbnail.js';
+import { boardThumbnailCache } from '../../api/boardThumbnailCache.js';
+
+const PREVIEW = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" /></svg>';
 
 test('formatRelativeTime formats timestamps cleanly and deterministically', () => {
   const now = new Date();
@@ -36,14 +40,13 @@ test('formatRelativeTime formats timestamps cleanly and deterministically', () =
 /**
  * Renders a board card the way the dashboard does.
  */
-function renderCard(thumbnail?: string | null): string {
+function renderCard(boardId = 'board-1'): string {
   const board: BoardSummary = {
-    id: 'board-1',
+    id: boardId,
     name: 'Preview Board',
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
     favorite: false,
-    thumbnail,
   };
 
   return renderToStaticMarkup(
@@ -58,30 +61,91 @@ function renderCard(thumbnail?: string | null): string {
   );
 }
 
-test('the dashboard displays a preview stored as raw SVG', () => {
-  const preview =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="blue" /></svg>';
+/**
+ * Answers the preview request of the dashboard with the given preview.
+ */
+function stubPreview(preview: string | null): () => void {
+  const originalFetch = globalThis.fetch;
 
-  const markup = renderCard(preview);
+  globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
+    new Response(JSON.stringify({ success: true, data: { thumbnail: preview } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
 
-  assert.ok(
-    markup.includes('data:image/svg+xml;utf8,'),
-    'a raw SVG preview must be handed to the browser as an SVG image',
-  );
-  assert.ok(
-    markup.includes(encodeURIComponent(preview)),
-    'the image must carry the stored preview',
-  );
-});
+  return () => {
+    globalThis.fetch = originalFetch;
+  };
+}
 
-test('the dashboard shows a placeholder for a board without a preview', () => {
-  const markup = renderCard(null);
+test('the dashboard shows a placeholder for a card whose preview has not arrived yet', () => {
+  const markup = renderCard();
 
   assert.ok(
     markup.includes('board-card-thumbnail-placeholder'),
-    'a board without a preview must show the placeholder',
+    'a card whose preview has not arrived must show the placeholder',
   );
-  assert.ok(!markup.includes('<img'), 'a board without a preview must show no image');
+  assert.ok(!markup.includes('<img'), 'a card whose preview has not arrived must show no image');
+});
+
+test('the dashboard shows the preview once it has arrived', async () => {
+  const restore = stubPreview(PREVIEW);
+
+  try {
+    await boardThumbnailCache.load('board-1');
+
+    const markup = renderCard();
+
+    assert.ok(
+      markup.includes('data:image/svg+xml;utf8,'),
+      'a preview stored as raw SVG must be handed to the browser as an SVG image',
+    );
+    assert.ok(
+      markup.includes(encodeURIComponent(PREVIEW)),
+      'the image must carry the stored preview',
+    );
+  } finally {
+    restore();
+    boardThumbnailCache.clear();
+  }
+});
+
+test('the dashboard shows a placeholder for a board without a preview', async () => {
+  const restore = stubPreview(null);
+
+  try {
+    await boardThumbnailCache.load('board-2');
+
+    const markup = renderCard('board-2');
+
+    assert.ok(
+      markup.includes('board-card-thumbnail-placeholder'),
+      'a board without a preview must show the placeholder',
+    );
+    assert.ok(!markup.includes('<img'), 'a board without a preview must show no image');
+  } finally {
+    restore();
+    boardThumbnailCache.clear();
+  }
+});
+
+test('the card shows the placeholder until a preview is handed to it', () => {
+  const placeholder = renderToStaticMarkup(
+    React.createElement(BoardThumbnail, { source: null, alt: 'Preview Board preview' }),
+  );
+
+  assert.ok(placeholder.includes('board-card-thumbnail-placeholder'));
+  assert.ok(!placeholder.includes('<img'));
+
+  const image = renderToStaticMarkup(
+    React.createElement(BoardThumbnail, {
+      source: toThumbnailImageSource(PREVIEW),
+      alt: 'Preview Board preview',
+    }),
+  );
+
+  assert.ok(image.includes('<img'));
+  assert.ok(image.includes(encodeURIComponent(PREVIEW)));
 });
 
 test('a preview stored as a data URL is displayed as it stands', () => {
@@ -90,6 +154,9 @@ test('a preview stored as a data URL is displayed as it stands', () => {
 
   assert.equal(toThumbnailImageSource(legacy), legacy);
 
-  const markup = renderCard(legacy);
+  const markup = renderToStaticMarkup(
+    React.createElement(BoardThumbnail, { source: legacy, alt: 'Preview Board preview' }),
+  );
+
   assert.ok(markup.includes(legacy), 'a stored data URL must be used as it stands');
 });

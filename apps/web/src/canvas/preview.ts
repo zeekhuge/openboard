@@ -1,5 +1,6 @@
 import type { BoardId } from '@openboard/shared';
 import { saveBoardThumbnail } from '../api/boards.js';
+import { invalidateBoardThumbnail } from '../api/boardThumbnailCache.js';
 import type { BoardCanvasController } from './controller.js';
 
 /**
@@ -152,6 +153,10 @@ export class BoardPreviewUploader {
       this.uploadedChangeCount = capturedChangeCount;
       this.lastUploadAt = this.now();
       uploaded = true;
+
+      // The dashboard holds the preview it fetched earlier; it must ask for
+      // the preview the board holds now.
+      invalidateBoardThumbnail(this.boardId);
     } catch (err) {
       this.onError?.(err instanceof Error ? err : new Error(String(err)));
     } finally {

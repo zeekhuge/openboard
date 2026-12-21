@@ -21,6 +21,9 @@ export interface ListBoardsOptions {
 export interface BoardRepository {
   /**
    * Retrieves a list of lightweight board summaries with optional filtering and sorting.
+   *
+   * The summaries carry no preview: a preview is fetched for the board that
+   * needs it, so a listing never carries one for every board it holds.
    */
   listBoards(options?: ListBoardsOptions): Promise<BoardSummary[]>;
 

@@ -60,6 +60,9 @@ export interface Board {
 
 /**
  * Lightweight board summary for dashboard listings.
+ *
+ * Carries no preview: the preview of a board is fetched on its own, so a
+ * listing never downloads the preview of every board it holds.
  */
 export interface BoardSummary {
   readonly id: BoardId;
@@ -67,7 +70,6 @@ export interface BoardSummary {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly favorite: boolean;
-  readonly thumbnail?: string | null;
   readonly description?: string;
 }
 
