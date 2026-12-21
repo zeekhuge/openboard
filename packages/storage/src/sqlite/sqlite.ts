@@ -30,6 +30,7 @@ interface BoardRow {
   thumbnail: string | null;
   document: string;
   deleted_at: string | null;
+  revision: number;
 }
 
 interface BoardSummaryRow {
@@ -68,10 +69,10 @@ export class SQLiteBoardRepository implements BoardRepository {
   private readonly stmtGet: Database.Statement<[string], BoardRow>;
   private readonly stmtGetAny: Database.Statement<[string], BoardRow>;
   private readonly stmtInsert: Database.Statement<
-    [string, string, string | null, string, string, number, string | null, string]
+    [string, string, string | null, string, string, number, string | null, string, number]
   >;
   private readonly stmtUpdate: Database.Statement<
-    [string, string | null, string, number, string | null, string, string]
+    [string, string | null, string, number, string | null, string, number, string]
   >;
   private readonly stmtSoftDelete: Database.Statement<[string, string]>;
   private readonly stmtRestore: Database.Statement<[string, string]>;
@@ -109,13 +110,13 @@ export class SQLiteBoardRepository implements BoardRepository {
     this.stmtGetAny = this.db.prepare<[string], BoardRow>('SELECT * FROM boards WHERE id = ?');
 
     this.stmtInsert = this.db.prepare(
-      `INSERT INTO boards (id, name, description, created_at, updated_at, favorite, thumbnail, document, deleted_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+      `INSERT INTO boards (id, name, description, created_at, updated_at, favorite, thumbnail, document, revision)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
 
     this.stmtUpdate = this.db.prepare(
       `UPDATE boards
-       SET name = ?, description = ?, updated_at = ?, favorite = ?, thumbnail = ?, document = ?
+       SET name = ?, description = ?, updated_at = ?, favorite = ?, thumbnail = ?, document = ?, revision = ?
        WHERE id = ? AND deleted_at IS NULL`,
     );
 
@@ -217,6 +218,7 @@ export class SQLiteBoardRepository implements BoardRepository {
         favorite,
         thumbnail,
         documentJson,
+        board.metadata.revision,
       );
     } catch (err) {
       if (err instanceof StorageOperationError) {
@@ -243,6 +245,7 @@ export class SQLiteBoardRepository implements BoardRepository {
         favorite,
         thumbnail,
         documentJson,
+        board.metadata.revision,
         board.metadata.id,
       );
 
@@ -329,6 +332,7 @@ export class SQLiteBoardRepository implements BoardRepository {
       favorite: Boolean(row.favorite),
       thumbnail: row.thumbnail,
       description: row.description ?? undefined,
+      revision: row.revision,
     };
 
     return {

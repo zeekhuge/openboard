@@ -6,7 +6,7 @@ import cors from 'cors';
 import { BoardService, CanvasService, BoardEventBus } from '@openboard/core';
 import { createBoardRepository, type BoardRepository, type BoardStorage } from '@openboard/storage';
 import { OpenBoardMcpServer } from '@openboard/mcp';
-import { OpenBoardError } from '@openboard/shared';
+import { OpenBoardError, BoardRevisionConflictError } from '@openboard/shared';
 import { createHealthRouter } from './routes/health.js';
 import { createBoardsRouter } from './routes/boards.js';
 import { createCanvasRouter } from './routes/canvas.js';
@@ -163,6 +163,9 @@ export class OpenBoardServer {
           error: {
             code: err.code,
             message: err.message,
+            // A conflict hands the board the server holds back, so the writer
+            // can rebase onto it and retry the write.
+            ...(err instanceof BoardRevisionConflictError ? { details: { board: err.board } } : {}),
           },
         });
         return;

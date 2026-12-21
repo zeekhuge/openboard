@@ -8,6 +8,28 @@ import { SQLiteBoardRepository } from '@openboard/storage';
 import { CanvasService } from '@openboard/core';
 import { OpenBoardMcpServer } from '@openboard/mcp';
 
+/**
+ * A canvas document holding a single shape, as a client would send it.
+ */
+function documentWith(shapeId: string): {
+  schemaVersion: number;
+  records: Record<string, unknown>;
+} {
+  return {
+    schemaVersion: 1,
+    records: {
+      [shapeId]: {
+        id: shapeId,
+        typeName: 'shape',
+        type: 'geo',
+        x: 10,
+        y: 10,
+        props: { geo: 'rectangle', text: shapeId },
+      },
+    },
+  };
+}
+
 test('Phase 4 Complete Acceptance Workflow - 24-Step Lifecycle & Persistence Across Restarts', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openboard-acceptance-'));
   const dbPath = path.join(tmpDir, 'acceptance.db');
@@ -228,5 +250,149 @@ test('Phase 4 Complete Acceptance Workflow - 24-Step Lifecycle & Persistence Acr
     repository.close();
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Document revisions - a write based on a stale revision is refused and the board keeps the newer document', async () => {
+  const repository = new SQLiteBoardRepository({ dbPath: ':memory:' });
+  const server = createOpenBoardServer({ port: 0, repository });
+  const info = await server.start(0);
+  const api = info.url;
+
+  try {
+    const createRes = await fetch(`${api}/api/boards`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Revisions' }),
+    });
+    assert.equal(createRes.status, 201);
+    const board = (await createRes.json()).data;
+    const boardId = board.metadata.id;
+    assert.equal(board.metadata.revision, 0, 'a new board starts at revision 0');
+
+    // A write that declares the current revision is applied, and the revision rises
+    const appliedRes = await fetch(`${api}/api/boards/${boardId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ document: documentWith('shape:first'), revision: 0 }),
+    });
+    assert.equal(appliedRes.status, 200);
+    const applied = (await appliedRes.json()).data;
+    assert.equal(applied.metadata.revision, 1);
+    assert.ok(applied.document.records['shape:first']);
+
+    // A metadata-only update leaves the revision alone, even on a stale revision
+    const renameRes = await fetch(`${api}/api/boards/${boardId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Renamed', revision: 0 }),
+    });
+    assert.equal(renameRes.status, 200, 'a rename must never be refused as a conflict');
+    const renamed = (await renameRes.json()).data;
+    assert.equal(renamed.metadata.name, 'Renamed');
+    assert.equal(renamed.metadata.revision, 1);
+
+    // A write that declares no revision is applied as it is
+    const withoutRevisionRes = await fetch(`${api}/api/boards/${boardId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ document: documentWith('shape:second') }),
+    });
+    assert.equal(withoutRevisionRes.status, 200);
+    assert.equal((await withoutRevisionRes.json()).data.metadata.revision, 2);
+
+    // Two overlapping writes based on the same revision: the second one is refused
+    const newerRes = await fetch(`${api}/api/boards/${boardId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ document: documentWith('shape:newer'), revision: 2 }),
+    });
+    assert.equal(newerRes.status, 200);
+    assert.equal((await newerRes.json()).data.metadata.revision, 3);
+
+    const staleRes = await fetch(`${api}/api/boards/${boardId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ document: documentWith('shape:older'), revision: 2 }),
+    });
+    assert.equal(staleRes.status, 409, 'a write based on a stale revision must be refused');
+
+    const conflict = await staleRes.json();
+    assert.equal(conflict.error.code, 'REVISION_CONFLICT');
+    assert.equal(
+      conflict.error.details.board.metadata.revision,
+      3,
+      'the conflict must carry the revision the board is held at',
+    );
+    assert.ok(
+      conflict.error.details.board.document.records['shape:newer'],
+      'the conflict must carry the document the board is held at',
+    );
+
+    // The board on disk still holds the newer document
+    const storedRes = await fetch(`${api}/api/boards/${boardId}`);
+    assert.equal(storedRes.status, 200);
+    const stored = (await storedRes.json()).data;
+    assert.equal(stored.metadata.revision, 3);
+    assert.ok(stored.document.records['shape:newer']);
+    assert.ok(
+      !stored.document.records['shape:older'],
+      'the refused document must not reach the board',
+    );
+  } finally {
+    await server.stop();
+    repository.close();
+  }
+});
+
+test('Document revisions - a write that predates an agent write is refused and the agent shapes survive', async () => {
+  const repository = new SQLiteBoardRepository({ dbPath: ':memory:' });
+  const server = createOpenBoardServer({ port: 0, repository });
+  const info = await server.start(0);
+  const api = info.url;
+
+  try {
+    const createRes = await fetch(`${api}/api/boards`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Agent Writes' }),
+    });
+    assert.equal(createRes.status, 201);
+    const board = (await createRes.json()).data;
+    const boardId = board.metadata.id;
+    const baseRevision = board.metadata.revision;
+
+    // An AI agent adds a shape through the canvas API
+    const agentRes = await fetch(`${api}/api/boards/${boardId}/canvas/shapes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ shapes: [{ id: 'shape:agent', x: 40, y: 40 }] }),
+    });
+    assert.equal(agentRes.status, 201);
+
+    // The author's write, captured before the agent's, arrives late
+    const lateRes = await fetch(`${api}/api/boards/${boardId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ document: documentWith('shape:author'), revision: baseRevision }),
+    });
+    assert.equal(lateRes.status, 409, 'a write that predates the agent write must be refused');
+
+    const conflict = await lateRes.json();
+    assert.equal(conflict.error.code, 'REVISION_CONFLICT');
+    assert.ok(
+      conflict.error.details.board.document.records['shape:agent'],
+      "the agent's shapes must survive the conflict",
+    );
+
+    // The board on disk holds the agent's shapes
+    const storedRes = await fetch(`${api}/api/boards/${boardId}`);
+    assert.equal(storedRes.status, 200);
+    const stored = (await storedRes.json()).data;
+    assert.ok(stored.document.records['shape:agent']);
+    assert.equal(stored.metadata.revision, baseRevision + 1);
+  } finally {
+    await server.stop();
+    repository.close();
   }
 });

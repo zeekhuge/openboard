@@ -76,6 +76,7 @@ test('SQLiteBoardRepository - Create and Read board', async () => {
       createdAt: '2026-08-14T01:00:00.000Z',
       updatedAt: '2026-08-14T01:00:00.000Z',
       favorite: false,
+      revision: 0,
       thumbnail: 'data:image/png;base64,mock',
       description: 'Core design blueprint',
     },
@@ -119,6 +120,7 @@ test('SQLiteBoardRepository - Persistence across repository destruction and re-i
       createdAt: '2026-08-14T00:00:00.000Z',
       updatedAt: '2026-08-14T00:00:00.000Z',
       favorite: true,
+      revision: 0,
       thumbnail: null,
       description: 'Should persist across process restarts',
     },
@@ -157,6 +159,7 @@ test('SQLiteBoardRepository - Update metadata and document', async () => {
       createdAt: '2026-08-14T00:00:00.000Z',
       updatedAt: '2026-08-14T00:00:00.000Z',
       favorite: false,
+      revision: 0,
       thumbnail: null,
     },
     document: {
@@ -198,6 +201,85 @@ test('SQLiteBoardRepository - Update metadata and document', async () => {
   repository.close();
 });
 
+test('SQLiteBoardRepository - the document revision is stored and survives a restart', async () => {
+  const dbPath = createTempDbPath();
+  const repo1 = new SQLiteBoardRepository({ dbPath });
+
+  const board: Board = {
+    metadata: {
+      id: 'revision-1',
+      name: 'Revisioned Board',
+      createdAt: '2026-08-14T01:00:00.000Z',
+      updatedAt: '2026-08-14T01:00:00.000Z',
+      favorite: false,
+      thumbnail: null,
+      revision: 4,
+    },
+    document: {
+      schemaVersion: 1,
+      records: {},
+    },
+  };
+
+  await repo1.createBoard(board);
+  repo1.close();
+
+  const repo2 = new SQLiteBoardRepository({ dbPath });
+  const fetched = await repo2.getBoard('revision-1');
+
+  assert.ok(fetched);
+  assert.equal(fetched.metadata.revision, 4);
+
+  repo2.close();
+  cleanupDir(dbPath);
+});
+
+test('SQLiteBoardRepository - a database from before the revision existed upgrades cleanly', async () => {
+  const dbPath = createTempDbPath();
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+
+  const legacyDb = new Database(dbPath);
+  runMigrations(legacyDb, [MIGRATIONS[0]!]);
+  legacyDb
+    .prepare(
+      `INSERT INTO boards (id, name, description, created_at, updated_at, favorite, thumbnail, document, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+    )
+    .run(
+      'legacy-1',
+      'Legacy Board',
+      null,
+      '2026-08-14T01:00:00.000Z',
+      '2026-08-14T01:00:00.000Z',
+      0,
+      null,
+      JSON.stringify({ schemaVersion: 1, records: {} }),
+    );
+  legacyDb.close();
+
+  // Opening the database runs the migration the old database is missing
+  const repository = new SQLiteBoardRepository({ dbPath });
+  const fetched = await repository.getBoard('legacy-1');
+
+  assert.ok(fetched);
+  assert.equal(fetched.metadata.name, 'Legacy Board');
+  assert.equal(
+    fetched.metadata.revision,
+    0,
+    'a board from before the revision existed starts at revision 0',
+  );
+
+  await repository.updateBoard({
+    ...fetched,
+    metadata: { ...fetched.metadata, revision: 3 },
+  });
+  const updated = await repository.getBoard('legacy-1');
+  assert.equal(updated?.metadata.revision, 3);
+
+  repository.close();
+  cleanupDir(dbPath);
+});
+
 test('SQLiteBoardRepository - Soft Delete and Restore lifecycle', async () => {
   const repository = new SQLiteBoardRepository({ dbPath: ':memory:' });
 
@@ -208,6 +290,7 @@ test('SQLiteBoardRepository - Soft Delete and Restore lifecycle', async () => {
       createdAt: '2026-08-14T00:00:00.000Z',
       updatedAt: '2026-08-14T00:00:00.000Z',
       favorite: false,
+      revision: 0,
     },
     document: { schemaVersion: 1, records: {} },
   };
@@ -261,6 +344,7 @@ test('SQLiteBoardRepository - Multiple boards: listing, sorting and filtering', 
       createdAt: '2026-08-14T01:00:00.000Z',
       updatedAt: '2026-08-14T01:00:00.000Z',
       favorite: false,
+      revision: 0,
     },
     document: { schemaVersion: 1, records: {} },
   };
@@ -273,6 +357,7 @@ test('SQLiteBoardRepository - Multiple boards: listing, sorting and filtering', 
       createdAt: '2026-08-14T02:00:00.000Z',
       updatedAt: '2026-08-14T04:00:00.000Z',
       favorite: true,
+      revision: 0,
     },
     document: { schemaVersion: 1, records: {} },
   };
@@ -285,6 +370,7 @@ test('SQLiteBoardRepository - Multiple boards: listing, sorting and filtering', 
       createdAt: '2026-08-14T03:00:00.000Z',
       updatedAt: '2026-08-14T03:00:00.000Z',
       favorite: true,
+      revision: 0,
     },
     document: { schemaVersion: 1, records: {} },
   };
@@ -396,6 +482,7 @@ test('SQLiteBoardRepository - Complex tldraw document serialization integrity', 
       createdAt: '2026-08-14T01:00:00.000Z',
       updatedAt: '2026-08-14T01:00:00.000Z',
       favorite: false,
+      revision: 0,
     },
     document: {
       schemaVersion: 1,
@@ -422,6 +509,7 @@ test('SQLiteBoardRepository - Memory Isolation (mutations do not leak to DB with
       createdAt: '2026-08-14T00:00:00.000Z',
       updatedAt: '2026-08-14T00:00:00.000Z',
       favorite: false,
+      revision: 0,
     },
     document: {
       schemaVersion: 1,
@@ -457,6 +545,7 @@ test('SQLiteBoardRepository - Error handling & duplicate constraints', async () 
       createdAt: '2026-08-14T00:00:00.000Z',
       updatedAt: '2026-08-14T00:00:00.000Z',
       favorite: false,
+      revision: 0,
     },
     document: { schemaVersion: 1, records: {} },
   };
@@ -497,6 +586,7 @@ test('SQLiteBoardRepository - Soft delete, Trash query (deletedOnly), and Perman
       createdAt: '2026-08-14T00:00:00.000Z',
       updatedAt: '2026-08-14T00:00:00.000Z',
       favorite: false,
+      revision: 0,
     },
     document: { schemaVersion: 1, records: {} },
   };

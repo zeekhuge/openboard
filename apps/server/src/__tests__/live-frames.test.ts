@@ -154,6 +154,11 @@ test('Live-update frames - metadata frames stay lean and document frames carry t
     assert.equal(metadataFrame.metadata?.description, 'Payload size matters');
     assert.equal(metadataFrame.metadata?.favorite, false);
     assert.ok(metadataFrame.metadata?.updatedAt);
+    assert.equal(
+      metadataFrame.metadata?.revision,
+      1,
+      'the metadata frame must carry the revision the canvas document is held at',
+    );
 
     const rawMetadataFrame = stream.rawFor('board_updated');
     assert.ok(rawMetadataFrame);
@@ -189,6 +194,11 @@ test('Live-update frames - metadata frames stay lean and document frames carry t
       (frame) => frame.type === 'board_updated' && frame.metadata?.name === 'Renamed Over The Wire',
     );
     assert.ok(renameFrame, 'a metadata-only change must emit a metadata frame');
+    assert.equal(
+      renameFrame.metadata?.revision,
+      1,
+      'a metadata-only change must leave the revision alone',
+    );
 
     await delay(300);
     const framesAfterRename = stream.received.slice(framesBeforeRename);

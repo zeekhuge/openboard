@@ -15,6 +15,14 @@ export interface BoardMetadata {
   favorite: boolean;
   thumbnail?: string | null;
   description?: string;
+  /**
+   * Version of the canvas document.
+   *
+   * It rises every time the canvas document changes, so a write can name the
+   * revision it was based on and the server can refuse a write that would take
+   * the board backwards.
+   */
+  revision: number;
 }
 
 /**
@@ -28,6 +36,8 @@ export interface BoardMetadataUpdate {
   readonly description?: string;
   readonly favorite: boolean;
   readonly updatedAt: string; // ISO 8601 string
+  /** The revision the board's canvas document is held at. */
+  readonly revision: number;
 }
 
 /**
@@ -80,6 +90,14 @@ export interface UpdateBoardInput {
   favorite?: boolean;
   thumbnail?: string | null;
   document?: BoardDocument;
+  /**
+   * The revision the write is based on.
+   *
+   * A write that names a revision the board no longer holds is refused as a
+   * conflict, and the board the server holds travels back with the refusal.
+   * A write that names no revision is applied as it is.
+   */
+  revision?: number;
 }
 
 /**

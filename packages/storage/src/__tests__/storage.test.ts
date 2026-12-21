@@ -13,6 +13,7 @@ test('MemoryBoardRepository CRUD operations and filtering', async () => {
       createdAt: '2026-08-14T00:00:00.000Z',
       updatedAt: '2026-08-14T00:00:00.000Z',
       favorite: false,
+      revision: 0,
       thumbnail: null,
       description: 'A test description',
     },

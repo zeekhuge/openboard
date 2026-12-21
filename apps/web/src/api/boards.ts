@@ -4,6 +4,14 @@ import { mutatingFetch } from './client.js';
 export interface BoardSavePayload {
   document: BoardDocument;
   thumbnail?: string | null;
+  /**
+   * The revision the save is based on.
+   *
+   * The server refuses a save that names a revision the board no longer holds
+   * and hands the board it does hold back, so the save can be rebased and
+   * retried.
+   */
+  revision?: number;
 }
 
 /**

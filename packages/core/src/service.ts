@@ -7,7 +7,11 @@ import type {
   CreateBoardInput,
   UpdateBoardInput,
 } from '@openboard/shared';
-import { BoardNotFoundError, BoardValidationError } from '@openboard/shared';
+import {
+  BoardNotFoundError,
+  BoardRevisionConflictError,
+  BoardValidationError,
+} from '@openboard/shared';
 import type { BoardRepository, ListBoardsOptions } from '@openboard/storage';
 import { generateBoardId } from './id.js';
 import { createDefaultBoardDocument } from './defaults.js';
@@ -47,6 +51,7 @@ function toMetadataUpdate(metadata: BoardMetadata): BoardMetadataUpdate {
     description: metadata.description,
     favorite: metadata.favorite,
     updatedAt: metadata.updatedAt,
+    revision: metadata.revision,
   };
 }
 
@@ -115,6 +120,7 @@ export class BoardService {
       favorite: input.favorite ?? false,
       thumbnail: null,
       description: input.description?.trim(),
+      revision: 0,
     };
 
     const document = input.initialDocument ?? createDefaultBoardDocument();
@@ -133,6 +139,12 @@ export class BoardService {
   /**
    * Updates an existing board's metadata, contents, or both.
    *
+   * The canvas document carries a revision that rises with every change to it.
+   * A write that names the revision the board no longer holds is refused as a
+   * conflict, and the board the server holds is returned with the refusal so
+   * the writer can rebase onto it. A write that names no revision is applied
+   * as it is.
+   *
    * Emits a lean metadata frame for every update and a document frame only
    * when the canvas document actually changed.
    */
@@ -143,6 +155,19 @@ export class BoardService {
   ): Promise<Board> {
     const existing = await this.getBoard(id);
     const now = new Date().toISOString();
+
+    const documentChanged =
+      input.document !== undefined && !isSameDocument(existing.document, input.document);
+
+    // A metadata-only write never conflicts: it leaves the canvas document and
+    // its revision alone, so there is nothing for it to take backwards.
+    if (
+      input.revision !== undefined &&
+      input.document !== undefined &&
+      input.revision !== existing.metadata.revision
+    ) {
+      throw new BoardRevisionConflictError(existing, input.revision);
+    }
 
     const updatedMetadata: BoardMetadata = {
       ...existing.metadata,
@@ -155,10 +180,8 @@ export class BoardService {
       favorite: input.favorite !== undefined ? input.favorite : existing.metadata.favorite,
       thumbnail: input.thumbnail !== undefined ? input.thumbnail : existing.metadata.thumbnail,
       updatedAt: now,
+      revision: documentChanged ? existing.metadata.revision + 1 : existing.metadata.revision,
     };
-
-    const documentChanged =
-      input.document !== undefined && !isSameDocument(existing.document, input.document);
 
     const updatedBoard: Board = {
       metadata: updatedMetadata,
@@ -280,6 +303,7 @@ export class BoardService {
         favorite: false,
         thumbnail: source.metadata.thumbnail,
         description: source.metadata.description,
+        revision: 0,
       },
       document: structuredClone(source.document),
     };

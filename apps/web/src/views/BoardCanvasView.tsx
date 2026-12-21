@@ -26,6 +26,11 @@ export const BoardCanvasView: React.FC = () => {
   const [store, setStore] = useState<TLStore | null>(null);
   const [controller, setController] = useState<BoardCanvasController | null>(null);
 
+  // The revision the loaded document is held at. A revision that arrives on a
+  // live-update frame belongs to a document the canvas may not hold yet, so
+  // it is kept apart from the revision the autosave declares.
+  const [documentRevision, setDocumentRevision] = useState<number | undefined>(undefined);
+
   // Title editing state
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState('');
@@ -41,6 +46,7 @@ export const BoardCanvasView: React.FC = () => {
   } = useBoardAutosave({
     boardId: id || '',
     controller,
+    revision: documentRevision,
     debounceMs: 1000,
   });
 
@@ -86,6 +92,7 @@ export const BoardCanvasView: React.FC = () => {
           loadedBoard.document,
         );
         setBoard(loadedBoard);
+        setDocumentRevision(loadedBoard.metadata.revision);
         setTitleInput(loadedBoard.metadata.name);
         setStore(initializedStore);
         setStatus('ready');

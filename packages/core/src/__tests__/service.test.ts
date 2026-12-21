@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { BoardService } from '../service.js';
 import { BoardEventBus } from '../events.js';
 import { MemoryBoardRepository, SQLiteBoardRepository } from '@openboard/storage';
-import { BoardNotFoundError } from '@openboard/shared';
+import { BoardNotFoundError, BoardRevisionConflictError } from '@openboard/shared';
 import type { BoardDocument, BoardMetadataUpdate } from '@openboard/shared';
 
 test('BoardService with MemoryBoardRepository handles board domain operations and deep lifecycle', async () => {
@@ -92,10 +92,12 @@ test('BoardService live-update contract - lean metadata frame, document frame on
   assert.equal(metadataFrame.description, 'Metadata only');
   assert.equal(metadataFrame.favorite, true);
   assert.ok(metadataFrame.updatedAt);
+  assert.equal(metadataFrame.revision, 0, 'a metadata-only change leaves the revision alone');
   assert.deepEqual(Object.keys(metadataFrame).sort(), [
     'description',
     'favorite',
     'name',
+    'revision',
     'updatedAt',
   ]);
 
@@ -208,6 +210,62 @@ test('BoardService live-update contract - frames name the session that authored 
   assert.equal(metadataAuthors.length, 3);
   assert.equal(metadataAuthors[2], undefined);
   assert.equal(documentAuthors.length, 1);
+});
+
+test('BoardService document revisions - the canvas document carries a revision that rises with it', async () => {
+  const repository = new MemoryBoardRepository();
+  const service = new BoardService(repository);
+
+  const board = await service.createBoard({ name: 'Revisions' });
+  const boardId = board.metadata.id;
+  assert.equal(board.metadata.revision, 0, 'a new board starts at revision 0');
+
+  const document: BoardDocument = {
+    schemaVersion: 1,
+    records: {
+      'shape:box': { typeName: 'shape', id: 'shape:box', type: 'geo', x: 0, y: 0, props: {} },
+    },
+  };
+
+  // A write that declares the current revision is applied, and the revision rises
+  const applied = await service.updateBoard(boardId, { document, revision: 0 });
+  assert.equal(applied.metadata.revision, 1);
+  assert.ok(applied.document.records['shape:box']);
+
+  // A metadata-only change leaves the revision alone, even on a stale revision
+  const renamed = await service.updateBoard(boardId, { name: 'Renamed', revision: 0 });
+  assert.equal(renamed.metadata.name, 'Renamed');
+  assert.equal(renamed.metadata.revision, 1);
+
+  const favorited = await service.toggleFavorite(boardId);
+  assert.equal(favorited.metadata.favorite, true);
+  assert.equal(favorited.metadata.revision, 1);
+
+  // A write that declares no revision is applied as it is
+  const secondDocument: BoardDocument = {
+    schemaVersion: 1,
+    records: {
+      ...document.records,
+      'shape:other': { typeName: 'shape', id: 'shape:other', type: 'geo', x: 5, y: 5, props: {} },
+    },
+  };
+  const withoutRevision = await service.updateBoard(boardId, { document: secondDocument });
+  assert.equal(withoutRevision.metadata.revision, 2);
+  assert.ok(withoutRevision.document.records['shape:other']);
+
+  // A write that declares a revision the board no longer holds is refused
+  await assert.rejects(
+    async () => {
+      await service.updateBoard(boardId, { document, revision: 0 });
+    },
+    (err: unknown) =>
+      err instanceof BoardRevisionConflictError && err.board.metadata.revision === 2,
+  );
+
+  // The board still holds the newer document
+  const stored = await service.getBoard(boardId);
+  assert.equal(stored.metadata.revision, 2);
+  assert.ok(stored.document.records['shape:other']);
 });
 
 test('BoardService with SQLiteBoardRepository (:memory:) behaves identically', async () => {

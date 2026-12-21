@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { BoardService } from '@openboard/core';
+import { BoardValidationError } from '@openboard/shared';
 import { readClientId } from './client-id.js';
 
 export function createBoardsRouter(boardService: BoardService): Router {
@@ -75,7 +76,12 @@ export function createBoardsRouter(boardService: BoardService): Router {
   // PATCH /api/boards/:id
   router.patch('/:id', async (req, res, next) => {
     try {
-      const { name, description, favorite, thumbnail, document } = req.body || {};
+      const { name, description, favorite, thumbnail, document, revision } = req.body || {};
+
+      if (revision !== undefined && !Number.isInteger(revision)) {
+        throw new BoardValidationError('The revision must be an integer.');
+      }
+
       const board = await boardService.updateBoard(
         req.params.id,
         {
@@ -84,6 +90,7 @@ export function createBoardsRouter(boardService: BoardService): Router {
           favorite,
           thumbnail,
           document,
+          revision,
         },
         { authorId: readClientId(req) },
       );

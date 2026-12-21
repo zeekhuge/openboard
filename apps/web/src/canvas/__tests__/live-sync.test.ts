@@ -105,6 +105,7 @@ test('live-sync client reads the canvas from the document frame and the metadata
         description: 'From a metadata frame',
         favorite: true,
         updatedAt: '2026-01-01T00:00:00.000Z',
+        revision: 4,
       },
     });
 
@@ -113,6 +114,11 @@ test('live-sync client reads the canvas from the document frame and the metadata
     assert.equal(metadataUpdates[0]?.description, 'From a metadata frame');
     assert.equal(metadataUpdates[0]?.favorite, true);
     assert.equal(metadataUpdates[0]?.updatedAt, '2026-01-01T00:00:00.000Z');
+    assert.equal(
+      metadataUpdates[0]?.revision,
+      4,
+      'the revision the board is held at must reach the listener',
+    );
     assert.equal(mergedDocuments.length, 1, 'a metadata frame must not merge a canvas document');
     assert.equal(canvasUpdates.length, 1);
 
@@ -120,7 +126,12 @@ test('live-sync client reads the canvas from the document frame and the metadata
     source.emit({
       type: 'board_updated',
       boardId: 'board-1',
-      metadata: { name: 'Renamed Board', favorite: true, updatedAt: '2026-01-01T00:00:00.000Z' },
+      metadata: {
+        name: 'Renamed Board',
+        favorite: true,
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        revision: 4,
+      },
       document,
     });
 
@@ -173,6 +184,7 @@ test('live-sync client keeps the metadata of a frame it authored but never its c
         name: 'Renamed Board',
         favorite: true,
         updatedAt: '2026-01-01T00:00:00.000Z',
+        revision: 4,
       },
       authorId: 'session-a',
     });

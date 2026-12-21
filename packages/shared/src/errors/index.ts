@@ -1,3 +1,5 @@
+import type { Board } from '../domain/board.js';
+
 /**
  * Standard error hierarchy for OpenBoard.
  */
@@ -25,6 +27,26 @@ export class BoardValidationError extends OpenBoardError {
   constructor(message: string) {
     super(message, 'BOARD_VALIDATION_ERROR', 400);
     this.name = 'BoardValidationError';
+  }
+}
+
+/**
+ * Raised when a write names a revision the board no longer holds.
+ *
+ * The board the server holds travels with the error, so the client can rebase
+ * its canvas onto it and retry the write.
+ */
+export class BoardRevisionConflictError extends OpenBoardError {
+  readonly board: Board;
+
+  constructor(board: Board, declaredRevision: number) {
+    super(
+      `Board "${board.metadata.id}" is at revision ${board.metadata.revision}, not the declared revision ${declaredRevision}.`,
+      'REVISION_CONFLICT',
+      409,
+    );
+    this.name = 'BoardRevisionConflictError';
+    this.board = board;
   }
 }
 

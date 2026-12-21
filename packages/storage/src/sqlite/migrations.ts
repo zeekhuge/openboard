@@ -34,7 +34,23 @@ const migration001: Migration = {
   },
 };
 
-export const MIGRATIONS: Migration[] = [migration001];
+/**
+ * Migration 2: Adds the document revision to a board.
+ *
+ * Existing boards start at revision 0, which is the revision they are held at
+ * before this column existed.
+ */
+const migration002: Migration = {
+  version: 2,
+  name: '002_add_board_document_revision',
+  up(db: Database.Database): void {
+    db.exec(`
+      ALTER TABLE boards ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
+    `);
+  },
+};
+
+export const MIGRATIONS: Migration[] = [migration001, migration002];
 
 interface MigrationRow {
   max_version: number | null;

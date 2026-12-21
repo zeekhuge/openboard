@@ -6,6 +6,14 @@ import { BoardAutosave, type SaveStatus } from './autosave.js';
 export interface UseBoardAutosaveOptions {
   boardId: BoardId;
   controller: BoardCanvasController | null;
+  /**
+   * The revision the document the canvas was loaded with is held at.
+   *
+   * The autosave takes the revision from here and keeps it from then on, so a
+   * revision that arrives on a live-update frame never stands in for a
+   * document the canvas does not hold.
+   */
+  revision?: number;
   debounceMs?: number;
   onSaveSuccess?: () => void;
   onSaveError?: (error: Error) => void;
@@ -26,6 +34,7 @@ export interface UseBoardAutosaveResult {
 export function useBoardAutosave({
   boardId,
   controller,
+  revision,
   debounceMs = 1000,
   onSaveSuccess,
   onSaveError,
@@ -35,6 +44,9 @@ export function useBoardAutosave({
 
   const controllerRef = useRef(controller);
   controllerRef.current = controller;
+
+  const revisionRef = useRef(revision);
+  revisionRef.current = revision;
 
   const onSaveSuccessRef = useRef(onSaveSuccess);
   onSaveSuccessRef.current = onSaveSuccess;
@@ -53,6 +65,7 @@ export function useBoardAutosave({
     const autosave = new BoardAutosave({
       boardId,
       getController: () => controllerRef.current,
+      revision: revisionRef.current,
       debounceMs,
       onStatusChange: (status) => {
         setSaveStatus(status);
