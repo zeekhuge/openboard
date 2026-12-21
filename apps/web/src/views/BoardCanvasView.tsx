@@ -48,7 +48,7 @@ export const BoardCanvasView: React.FC = () => {
     boardId: id || '',
     controller,
     onBoardMetadataUpdated: (metadata) => {
-      setBoard((prev) => (prev ? { ...prev, metadata } : null));
+      setBoard((prev) => (prev ? { ...prev, metadata: { ...prev.metadata, ...metadata } } : null));
       setTitleInput(metadata.name);
     },
   });

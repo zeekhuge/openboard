@@ -1,12 +1,72 @@
 import { useEffect, useRef } from 'react';
-import type { Board, BoardDocument, BoardId } from '@openboard/shared';
+import type { BoardDocument, BoardId, BoardMetadataUpdate } from '@openboard/shared';
 import type { BoardCanvasController } from './controller.js';
 
 export interface UseBoardLiveSyncOptions {
   boardId: BoardId;
   controller: BoardCanvasController | null;
-  onBoardMetadataUpdated?: (metadata: Board['metadata']) => void;
+  onBoardMetadataUpdated?: (metadata: BoardMetadataUpdate) => void;
   onRemoteCanvasUpdated?: (doc: BoardDocument) => void;
+}
+
+export interface OpenLiveSyncOptions {
+  boardId: BoardId;
+  getController: () => BoardCanvasController | null;
+  onBoardMetadataUpdated?: (metadata: BoardMetadataUpdate) => void;
+  onRemoteCanvasUpdated?: (doc: BoardDocument) => void;
+}
+
+export interface LiveSyncConnection {
+  close(): void;
+}
+
+/**
+ * Opens the live-update stream for a board and routes incoming frames.
+ *
+ * The canvas document only ever arrives in a document frame; a metadata frame
+ * carries board metadata alone and never a document.
+ */
+export function openLiveSync(options: OpenLiveSyncOptions): LiveSyncConnection | null {
+  if (!options.boardId || typeof EventSource === 'undefined') {
+    return null;
+  }
+
+  let eventSource: EventSource | null = null;
+
+  try {
+    eventSource = new EventSource(`/api/boards/${options.boardId}/live`);
+
+    eventSource.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+
+        if (payload?.type === 'canvas_updated' && payload.document) {
+          const controller = options.getController();
+          if (controller) {
+            controller.mergeRemoteDocument(payload.document);
+          }
+          options.onRemoteCanvasUpdated?.(payload.document);
+        } else if (payload?.type === 'board_updated' && payload.metadata) {
+          options.onBoardMetadataUpdated?.(payload.metadata);
+        }
+      } catch (parseErr) {
+        console.warn('[useBoardLiveSync] Failed to parse SSE event:', parseErr);
+      }
+    };
+
+    eventSource.onerror = () => {
+      // SSE automatically attempts reconnection on network drops
+    };
+  } catch (err) {
+    console.warn('[useBoardLiveSync] Failed to initialize EventSource:', err);
+  }
+
+  return {
+    close: () => {
+      eventSource?.close();
+      eventSource = null;
+    },
+  };
 }
 
 /**
@@ -32,47 +92,15 @@ export function useBoardLiveSync({
   onCanvasRef.current = onRemoteCanvasUpdated;
 
   useEffect(() => {
-    if (!boardId || typeof EventSource === 'undefined') {
-      return;
-    }
-
-    let eventSource: EventSource | null = null;
-
-    try {
-      eventSource = new EventSource(`/api/boards/${boardId}/live`);
-
-      eventSource.onmessage = (event) => {
-        try {
-          const payload = JSON.parse(event.data);
-
-          if (payload.type === 'canvas_updated' && payload.document) {
-            if (controllerRef.current) {
-              controllerRef.current.mergeRemoteDocument(payload.document);
-            }
-            onCanvasRef.current?.(payload.document);
-          } else if (payload.type === 'board_updated' && payload.board?.metadata) {
-            onMetadataRef.current?.(payload.board.metadata);
-            if (payload.board.document && controllerRef.current) {
-              controllerRef.current.mergeRemoteDocument(payload.board.document);
-            }
-          }
-        } catch (parseErr) {
-          console.warn('[useBoardLiveSync] Failed to parse SSE event:', parseErr);
-        }
-      };
-
-      eventSource.onerror = () => {
-        // SSE automatically attempts reconnection on network drops
-      };
-    } catch (err) {
-      console.warn('[useBoardLiveSync] Failed to initialize EventSource:', err);
-    }
+    const connection = openLiveSync({
+      boardId,
+      getController: () => controllerRef.current,
+      onBoardMetadataUpdated: (metadata) => onMetadataRef.current?.(metadata),
+      onRemoteCanvasUpdated: (doc) => onCanvasRef.current?.(doc),
+    });
 
     return () => {
-      if (eventSource) {
-        eventSource.close();
-        eventSource = null;
-      }
+      connection?.close();
     };
   }, [boardId]);
 }

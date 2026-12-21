@@ -1,11 +1,11 @@
-import type { Board, BoardDocument, BoardId } from '@openboard/shared';
+import type { Board, BoardDocument, BoardId, BoardMetadataUpdate } from '@openboard/shared';
 
 export type BoardEventType =
   'board:created' | 'board:updated' | 'board:deleted' | 'board:restored' | 'canvas:updated';
 
 export interface BoardEventPayloads {
   'board:created': { boardId: BoardId; board: Board };
-  'board:updated': { boardId: BoardId; board: Board; reason?: string };
+  'board:updated': { boardId: BoardId; metadata: BoardMetadataUpdate; reason?: string };
   'board:deleted': { boardId: BoardId };
   'board:restored': { boardId: BoardId };
   'canvas:updated': { boardId: BoardId; document: BoardDocument; reason?: string };

@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BoardService } from '../service.js';
+import { BoardEventBus } from '../events.js';
 import { MemoryBoardRepository, SQLiteBoardRepository } from '@openboard/storage';
 import { BoardNotFoundError } from '@openboard/shared';
+import type { BoardDocument, BoardMetadataUpdate } from '@openboard/shared';
 
 test('BoardService with MemoryBoardRepository handles board domain operations and deep lifecycle', async () => {
   const repository = new MemoryBoardRepository();
@@ -56,6 +58,101 @@ test('BoardService with MemoryBoardRepository handles board domain operations an
   assert.equal(permDeleted, true);
   const trashAfterPerm = await service.listBoards({ deletedOnly: true });
   assert.equal(trashAfterPerm.length, 0);
+});
+
+test('BoardService live-update contract - lean metadata frame, document frame only on document change', async () => {
+  const repository = new MemoryBoardRepository();
+  const eventBus = new BoardEventBus();
+  const service = new BoardService(repository, eventBus);
+
+  const metadataFrames: BoardMetadataUpdate[] = [];
+  const documentFrames: BoardDocument[] = [];
+
+  eventBus.on('board:updated', (payload) => {
+    metadataFrames.push(payload.metadata);
+  });
+  eventBus.on('canvas:updated', (payload) => {
+    documentFrames.push(payload.document);
+  });
+
+  const board = await service.createBoard({
+    name: 'Lean Frames',
+    description: 'Metadata only',
+  });
+  const boardId = board.metadata.id;
+
+  // A metadata-only change emits exactly one metadata frame and no document frame
+  await service.updateBoard(boardId, { name: 'Renamed Board', favorite: true });
+
+  assert.equal(metadataFrames.length, 1);
+  assert.equal(documentFrames.length, 0);
+
+  const metadataFrame = metadataFrames[0]!;
+  assert.equal(metadataFrame.name, 'Renamed Board');
+  assert.equal(metadataFrame.description, 'Metadata only');
+  assert.equal(metadataFrame.favorite, true);
+  assert.ok(metadataFrame.updatedAt);
+  assert.deepEqual(Object.keys(metadataFrame).sort(), [
+    'description',
+    'favorite',
+    'name',
+    'updatedAt',
+  ]);
+
+  // The rendered preview never travels with a metadata frame
+  const preview = `data:image/svg+xml;utf8,${'<svg>'.repeat(512)}`;
+  await service.updateBoard(boardId, { thumbnail: preview });
+
+  assert.equal(metadataFrames.length, 2);
+  assert.equal(documentFrames.length, 0);
+  assert.ok(
+    !JSON.stringify(metadataFrames[1]).includes('svg'),
+    'metadata frame must not carry the board preview',
+  );
+
+  // A canvas document change emits a document frame carrying the new document
+  const largeDocument: BoardDocument = {
+    schemaVersion: 1,
+    records: {
+      'document:document': {
+        typeName: 'document',
+        id: 'document:document',
+        name: '',
+        meta: {},
+        gridSize: 10,
+      },
+      'page:page': { typeName: 'page', id: 'page:page', name: 'Page 1', index: 'a1', meta: {} },
+      ...Object.fromEntries(
+        Array.from({ length: 300 }, (_unused, index) => [
+          `shape:shape_${index}`,
+          {
+            typeName: 'shape',
+            id: `shape:shape_${index}`,
+            type: 'geo',
+            x: index,
+            y: index,
+            props: { geo: 'rectangle', fill: 'solid' },
+          },
+        ]),
+      ),
+    },
+  };
+
+  await service.updateBoard(boardId, { document: largeDocument });
+
+  assert.equal(metadataFrames.length, 3);
+  assert.equal(documentFrames.length, 1);
+  assert.equal(documentFrames[0], largeDocument);
+
+  // Re-saving an unchanged document emits a metadata frame but no further document frame
+  await service.updateBoard(boardId, { document: largeDocument });
+
+  assert.equal(metadataFrames.length, 4);
+  assert.equal(documentFrames.length, 1);
+
+  // A metadata frame stays a few hundred bytes whatever the board weighs
+  const frameBytes = JSON.stringify(metadataFrames[3]).length;
+  assert.ok(frameBytes < 512, `metadata frame must stay small, got ${frameBytes} bytes`);
 });
 
 test('BoardService with SQLiteBoardRepository (:memory:) behaves identically', async () => {

@@ -2,6 +2,7 @@ import type {
   Board,
   BoardId,
   BoardMetadata,
+  BoardMetadataUpdate,
   BoardSummary,
   CreateBoardInput,
   UpdateBoardInput,
@@ -10,7 +11,30 @@ import { BoardNotFoundError, BoardValidationError } from '@openboard/shared';
 import type { BoardRepository, ListBoardsOptions } from '@openboard/storage';
 import { generateBoardId } from './id.js';
 import { createDefaultBoardDocument } from './defaults.js';
+import { isSameDocument } from './document.js';
 import type { BoardEventBus } from './events.js';
+
+/**
+ * Options for a single board update.
+ */
+export interface UpdateBoardOptions {
+  /**
+   * Human readable cause of the change, forwarded to the live-update frames.
+   */
+  reason?: string;
+}
+
+/**
+ * Projects board metadata onto the lean fields a live-update listener acts on.
+ */
+function toMetadataUpdate(metadata: BoardMetadata): BoardMetadataUpdate {
+  return {
+    name: metadata.name,
+    description: metadata.description,
+    favorite: metadata.favorite,
+    updatedAt: metadata.updatedAt,
+  };
+}
 
 /**
  * BoardService is the central domain service for OpenBoard.
@@ -91,8 +115,15 @@ export class BoardService {
 
   /**
    * Updates an existing board's metadata, contents, or both.
+   *
+   * Emits a lean metadata frame for every update and a document frame only
+   * when the canvas document actually changed.
    */
-  async updateBoard(id: BoardId, input: UpdateBoardInput): Promise<Board> {
+  async updateBoard(
+    id: BoardId,
+    input: UpdateBoardInput,
+    options: UpdateBoardOptions = {},
+  ): Promise<Board> {
     const existing = await this.getBoard(id);
     const now = new Date().toISOString();
 
@@ -109,13 +140,29 @@ export class BoardService {
       updatedAt: now,
     };
 
+    const documentChanged =
+      input.document !== undefined && !isSameDocument(existing.document, input.document);
+
     const updatedBoard: Board = {
       metadata: updatedMetadata,
       document: input.document ?? existing.document,
     };
 
     await this.repository.updateBoard(updatedBoard);
-    this.eventBus?.emit('board:updated', { boardId: id, board: updatedBoard });
+
+    this.eventBus?.emit('board:updated', {
+      boardId: id,
+      metadata: toMetadataUpdate(updatedMetadata),
+      reason: options.reason,
+    });
+
+    if (documentChanged) {
+      this.eventBus?.emit('canvas:updated', {
+        boardId: id,
+        document: updatedBoard.document,
+        reason: options.reason,
+      });
+    }
 
     return updatedBoard;
   }

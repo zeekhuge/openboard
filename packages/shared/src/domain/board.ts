@@ -18,6 +18,19 @@ export interface BoardMetadata {
 }
 
 /**
+ * Board fields a live-update listener acts on.
+ *
+ * Deliberately excludes the canvas document and the rendered preview so a
+ * metadata frame stays a few hundred bytes no matter how large the board is.
+ */
+export interface BoardMetadataUpdate {
+  readonly name: string;
+  readonly description?: string;
+  readonly favorite: boolean;
+  readonly updatedAt: string; // ISO 8601 string
+}
+
+/**
  * Encapsulated canvas document state.
  * Structured to hold tldraw snapshot records without coupling
  * the shared layer directly to tldraw internals.

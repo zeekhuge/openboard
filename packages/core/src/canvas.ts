@@ -21,7 +21,6 @@ import type {
 } from '@openboard/shared';
 import { CanvasOperationError, BoardValidationError } from '@openboard/shared';
 import type { BoardService } from './service.js';
-import type { BoardEventBus } from './events.js';
 
 // Cache shape utilities by type for fast instantiation
 const shapeUtilsByType = new Map<string, any>();
@@ -334,16 +333,15 @@ export class HeadlessCanvasEngine {
  * - Translating raw tldraw records into semantic CanvasState representations.
  * - Automatically formatting plain text into tldraw richText structures.
  * - Cascade cleanup of bindings when shapes are deleted.
- * - Dispatching real-time update notifications via BoardEventBus.
+ * - Dispatching real-time update notifications through BoardService, which owns
+ *   the live-update frame contract.
  * - Zero knowledge of SQLite or HTTP transport.
  */
 export class CanvasService {
   private readonly boardService: BoardService;
-  private readonly eventBus?: BoardEventBus;
 
-  constructor(boardService: BoardService, eventBus?: BoardEventBus) {
+  constructor(boardService: BoardService) {
     this.boardService = boardService;
-    this.eventBus = eventBus;
   }
 
   /**
@@ -528,14 +526,11 @@ export class CanvasService {
 
     // Extract serialized document and persist to SQLite
     const updatedDocument = HeadlessCanvasEngine.extractDocument(store);
-    await this.boardService.updateBoard(boardId, { document: updatedDocument });
-
-    // Emit live update event
-    this.eventBus?.emit('canvas:updated', {
+    await this.boardService.updateBoard(
       boardId,
-      document: updatedDocument,
-      reason: `Created ${inputs.length} shapes`,
-    });
+      { document: updatedDocument },
+      { reason: `Created ${inputs.length} shapes` },
+    );
 
     const createdSummaries = HeadlessCanvasEngine.extractShapeSummaries(store).filter((s) =>
       createdRecords.some((r) => r.id === s.id),
@@ -688,13 +683,11 @@ export class CanvasService {
     store.put([...updatedRecords, ...bindingUpdates] as TLRecord[]);
 
     const updatedDocument = HeadlessCanvasEngine.extractDocument(store);
-    await this.boardService.updateBoard(boardId, { document: updatedDocument });
-
-    this.eventBus?.emit('canvas:updated', {
+    await this.boardService.updateBoard(
       boardId,
-      document: updatedDocument,
-      reason: `Updated ${updates.length} shapes`,
-    });
+      { document: updatedDocument },
+      { reason: `Updated ${updates.length} shapes` },
+    );
 
     const updatedSummaries = HeadlessCanvasEngine.extractShapeSummaries(store).filter((s) =>
       updatedRecords.some((r) => r.id === s.id),
@@ -745,13 +738,11 @@ export class CanvasService {
     store.remove([...toDelete, ...bindingRecordsToDelete]);
 
     const updatedDocument = HeadlessCanvasEngine.extractDocument(store);
-    await this.boardService.updateBoard(boardId, { document: updatedDocument });
-
-    this.eventBus?.emit('canvas:updated', {
+    await this.boardService.updateBoard(
       boardId,
-      document: updatedDocument,
-      reason: `Deleted ${toDelete.length} shapes`,
-    });
+      { document: updatedDocument },
+      { reason: `Deleted ${toDelete.length} shapes` },
+    );
 
     return {
       boardId,

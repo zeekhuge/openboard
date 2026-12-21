@@ -55,7 +55,7 @@ export function createLiveSyncRouter(boardService: BoardService, eventBus: Board
           `data: ${JSON.stringify({
             type: 'board_updated',
             boardId,
-            board: payload.board,
+            metadata: payload.metadata,
             reason: payload.reason,
           })}\n\n`,
         );

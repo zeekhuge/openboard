@@ -92,7 +92,7 @@ When an agent invokes a canvas tool (such as `create_shapes`, `update_shapes`, o
    - Computing or validating coordinates, dimensions, colors, and styles.
 4. The adapter extracts the sanitized `TLStoreSnapshot` back into a `BoardDocument`.
 5. `BoardService` updates the board record in SQLite and records the new timestamp.
-6. If an OpenBoard event listener is attached (such as a running HTTP server), a `board_updated` event is dispatched.
+6. If an OpenBoard event listener is attached (such as a running HTTP server), a lean `board_updated` metadata event and, because the canvas document changed, a `canvas_updated` document event are dispatched.
 
 ---
 
@@ -108,7 +108,7 @@ Agent Mutation (MCP)
         │
    ┌────┴──────────────────────────┐
    ▼                               ▼
-Persist to SQLite           Emit 'board_updated'
+Persist to SQLite           Emit live-update frames
                                    │
                                    ▼
                            SSE Stream to Browser
@@ -122,6 +122,11 @@ Persist to SQLite           Emit 'board_updated'
                                    ▼
                            tldraw Canvas updates live
 ```
+
+### Live-Update Frame Contract:
+
+- **Metadata frame (`board_updated`)**: carries only the fields a listener acts on — name, description, favourite state and the updated timestamp. It never carries the canvas document and never carries the board preview, so it stays a few hundred bytes whatever the board weighs.
+- **Document frame (`canvas_updated`)**: carries the canvas document and is emitted only when the canvas document actually changed. A metadata-only change — a rename, a favourite toggle — emits exactly one metadata frame and no document frame.
 
 ### Key Synchronization Mechanics:
 

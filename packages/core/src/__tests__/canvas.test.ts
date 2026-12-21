@@ -9,7 +9,7 @@ test('CanvasService & HeadlessCanvasEngine - full headless CRUD and state querie
   const repository = new SQLiteBoardRepository({ dbPath: ':memory:' });
   const eventBus = new BoardEventBus();
   const boardService = new BoardService(repository, eventBus);
-  const canvasService = new CanvasService(boardService, eventBus);
+  const canvasService = new CanvasService(boardService);
 
   // Track emitted events
   const canvasEvents: Array<{ boardId: string; reason?: string }> = [];

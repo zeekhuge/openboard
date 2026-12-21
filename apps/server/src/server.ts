@@ -62,8 +62,7 @@ export class OpenBoardServer {
       });
 
     this.boardService = options.boardService ?? new BoardService(repository, this.eventBus);
-    this.canvasService =
-      options.canvasService ?? new CanvasService(this.boardService, this.eventBus);
+    this.canvasService = options.canvasService ?? new CanvasService(this.boardService);
     this.mcpServer =
       options.mcpServer ?? new OpenBoardMcpServer(this.boardService, this.canvasService);
 
