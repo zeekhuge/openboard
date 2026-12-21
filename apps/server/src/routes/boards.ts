@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { BoardService } from '@openboard/core';
+import { readClientId } from './client-id.js';
 
 export function createBoardsRouter(boardService: BoardService): Router {
   const router = Router();
@@ -46,12 +47,15 @@ export function createBoardsRouter(boardService: BoardService): Router {
   router.post('/', async (req, res, next) => {
     try {
       const { name, description, favorite, initialDocument } = req.body || {};
-      const board = await boardService.createBoard({
-        name,
-        description,
-        favorite,
-        initialDocument,
-      });
+      const board = await boardService.createBoard(
+        {
+          name,
+          description,
+          favorite,
+          initialDocument,
+        },
+        { authorId: readClientId(req) },
+      );
       res.status(201).json({ success: true, data: board });
     } catch (err) {
       next(err);
@@ -72,13 +76,17 @@ export function createBoardsRouter(boardService: BoardService): Router {
   router.patch('/:id', async (req, res, next) => {
     try {
       const { name, description, favorite, thumbnail, document } = req.body || {};
-      const board = await boardService.updateBoard(req.params.id, {
-        name,
-        description,
-        favorite,
-        thumbnail,
-        document,
-      });
+      const board = await boardService.updateBoard(
+        req.params.id,
+        {
+          name,
+          description,
+          favorite,
+          thumbnail,
+          document,
+        },
+        { authorId: readClientId(req) },
+      );
       res.status(200).json({ success: true, data: board });
     } catch (err) {
       next(err);
@@ -89,7 +97,9 @@ export function createBoardsRouter(boardService: BoardService): Router {
   router.post('/:id/duplicate', async (req, res, next) => {
     try {
       const { name } = req.body || {};
-      const duplicated = await boardService.duplicateBoard(req.params.id, name);
+      const duplicated = await boardService.duplicateBoard(req.params.id, name, {
+        authorId: readClientId(req),
+      });
       res.status(201).json({ success: true, data: duplicated });
     } catch (err) {
       next(err);
@@ -99,7 +109,9 @@ export function createBoardsRouter(boardService: BoardService): Router {
   // POST /api/boards/:id/restore
   router.post('/:id/restore', async (req, res, next) => {
     try {
-      const success = await boardService.restoreBoard(req.params.id);
+      const success = await boardService.restoreBoard(req.params.id, {
+        authorId: readClientId(req),
+      });
       res.status(200).json({ success, restored: success });
     } catch (err) {
       next(err);
@@ -109,7 +121,9 @@ export function createBoardsRouter(boardService: BoardService): Router {
   // POST /api/boards/:id/favorite
   router.post('/:id/favorite', async (req, res, next) => {
     try {
-      const board = await boardService.toggleFavorite(req.params.id);
+      const board = await boardService.toggleFavorite(req.params.id, {
+        authorId: readClientId(req),
+      });
       res.status(200).json({ success: true, data: board });
     } catch (err) {
       next(err);
@@ -119,7 +133,9 @@ export function createBoardsRouter(boardService: BoardService): Router {
   // DELETE /api/boards/:id/permanent
   router.delete('/:id/permanent', async (req, res, next) => {
     try {
-      const success = await boardService.permanentDeleteBoard(req.params.id);
+      const success = await boardService.permanentDeleteBoard(req.params.id, {
+        authorId: readClientId(req),
+      });
       res.status(200).json({ success, permanentlyDeleted: success });
     } catch (err) {
       next(err);
@@ -131,12 +147,16 @@ export function createBoardsRouter(boardService: BoardService): Router {
     try {
       const permanent = req.query['permanent'] === 'true';
       if (permanent) {
-        const success = await boardService.permanentDeleteBoard(req.params.id);
+        const success = await boardService.permanentDeleteBoard(req.params.id, {
+          authorId: readClientId(req),
+        });
         res.status(200).json({ success, permanentlyDeleted: success });
         return;
       }
 
-      const success = await boardService.deleteBoard(req.params.id);
+      const success = await boardService.deleteBoard(req.params.id, {
+        authorId: readClientId(req),
+      });
       res.status(200).json({ success });
     } catch (err) {
       next(err);

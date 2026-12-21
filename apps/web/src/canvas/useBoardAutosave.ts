@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import type { BoardId, BoardDocument } from '@openboard/shared';
+import type { BoardId } from '@openboard/shared';
 import type { BoardCanvasController } from './controller.js';
-
-export type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error';
+import { BoardAutosave, type SaveStatus } from './autosave.js';
 
 export interface UseBoardAutosaveOptions {
   boardId: BoardId;
@@ -34,129 +33,54 @@ export function useBoardAutosave({
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isSavingRef = useRef(false);
-  const hasPendingChangesRef = useRef(false);
   const controllerRef = useRef(controller);
   controllerRef.current = controller;
 
-  const saveDocument = useCallback(
-    async (doc: BoardDocument): Promise<boolean> => {
-      isSavingRef.current = true;
-      setSaveStatus('saving');
-      setErrorMessage(null);
+  const onSaveSuccessRef = useRef(onSaveSuccess);
+  onSaveSuccessRef.current = onSaveSuccess;
 
-      try {
-        let thumbnail: string | null | undefined = undefined;
-        if (controllerRef.current) {
-          thumbnail = await controllerRef.current.generateThumbnailSvg().catch(() => null);
-        }
+  const onSaveErrorRef = useRef(onSaveError);
+  onSaveErrorRef.current = onSaveError;
 
-        const payload: Record<string, unknown> = { document: doc };
-        if (thumbnail !== undefined) {
-          payload.thumbnail = thumbnail;
-        }
-
-        const response = await fetch(`/api/boards/${boardId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-
-        if (!response.ok) {
-          const body = await response.json().catch(() => ({}));
-          throw new Error(body?.error?.message || `Server returned status ${response.status}`);
-        }
-
-        isSavingRef.current = false;
-
-        // If changes were made while the request was in flight, schedule another save
-        if (hasPendingChangesRef.current) {
-          hasPendingChangesRef.current = false;
-          setSaveStatus('unsaved');
-          if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-          debounceTimerRef.current = setTimeout(() => {
-            if (controllerRef.current) {
-              try {
-                const currentDoc = controllerRef.current.getDocument();
-                saveDocument(currentDoc);
-              } catch {
-                // Ignore
-              }
-            }
-          }, debounceMs);
-        } else {
-          setSaveStatus('saved');
-          onSaveSuccess?.();
-        }
-
-        return true;
-      } catch (err) {
-        isSavingRef.current = false;
-        const errObj = err instanceof Error ? err : new Error(String(err));
-        setSaveStatus('error');
-        setErrorMessage(errObj.message);
-        onSaveError?.(errObj);
-        return false;
-      }
-    },
-    [boardId, debounceMs, onSaveSuccess, onSaveError],
-  );
-
-  const saveNow = useCallback(async (): Promise<boolean> => {
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-
-    if (!controllerRef.current) return true;
-
-    try {
-      const doc = controllerRef.current.getDocument();
-      hasPendingChangesRef.current = false;
-      return await saveDocument(doc);
-    } catch {
-      return false;
-    }
-  }, [saveDocument]);
+  const autosaveRef = useRef<BoardAutosave | null>(null);
 
   useEffect(() => {
     if (!controller) return;
 
-    // Reset status on new controller
     setSaveStatus('saved');
     setErrorMessage(null);
-    hasPendingChangesRef.current = false;
 
-    const unsubscribe = controller.subscribeToDocumentChanges(() => {
-      hasPendingChangesRef.current = true;
-      setSaveStatus('unsaved');
-
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-
-      debounceTimerRef.current = setTimeout(() => {
-        if (!isSavingRef.current && controllerRef.current) {
-          try {
-            const doc = controllerRef.current.getDocument();
-            hasPendingChangesRef.current = false;
-            saveDocument(doc);
-          } catch (err) {
-            console.error('[useBoardAutosave] Failed to extract document for saving:', err);
-          }
+    const autosave = new BoardAutosave({
+      boardId,
+      getController: () => controllerRef.current,
+      debounceMs,
+      onStatusChange: (status) => {
+        setSaveStatus(status);
+        if (status === 'saving') {
+          setErrorMessage(null);
         }
-      }, debounceMs);
+      },
+      onSaveSuccess: () => onSaveSuccessRef.current?.(),
+      onSaveError: (error) => {
+        setErrorMessage(error.message);
+        onSaveErrorRef.current?.(error);
+      },
     });
 
+    autosaveRef.current = autosave;
+    autosave.start();
+
     return () => {
-      unsubscribe();
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
+      autosave.stop();
+      autosaveRef.current = null;
     };
-  }, [controller, debounceMs, saveDocument]);
+  }, [boardId, controller, debounceMs]);
+
+  const saveNow = useCallback(async (): Promise<boolean> => {
+    const autosave = autosaveRef.current;
+    if (!autosave) return true;
+    return autosave.saveNow();
+  }, []);
 
   return {
     saveStatus,

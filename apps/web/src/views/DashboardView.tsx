@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { BoardSummary } from '@openboard/shared';
+import { mutatingFetch } from '../api/client.js';
 import { BoardCard } from '../components/BoardCard.js';
 import { CreateBoardModal } from '../components/CreateBoardModal.js';
 import { RenameBoardModal } from '../components/RenameBoardModal.js';
@@ -157,7 +158,7 @@ export const DashboardView: React.FC = () => {
   const handleCreateBoard = async (name: string, description?: string) => {
     setIsCreating(true);
     try {
-      const res = await fetch('/api/boards', {
+      const res = await mutatingFetch('/api/boards', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, description }),
@@ -180,7 +181,7 @@ export const DashboardView: React.FC = () => {
   const handleRenameBoard = async (id: string, newName: string) => {
     setIsRenaming(true);
     try {
-      const res = await fetch(`/api/boards/${id}`, {
+      const res = await mutatingFetch(`/api/boards/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newName }),
@@ -205,7 +206,7 @@ export const DashboardView: React.FC = () => {
 
   const handleDuplicateBoard = async (id: string) => {
     try {
-      const res = await fetch(`/api/boards/${id}/duplicate`, {
+      const res = await mutatingFetch(`/api/boards/${id}/duplicate`, {
         method: 'POST',
       });
 
@@ -231,7 +232,7 @@ export const DashboardView: React.FC = () => {
     setBoards((prev) => prev.map((b) => (b.id === id ? { ...b, favorite: nextFav } : b)));
 
     try {
-      const res = await fetch(`/api/boards/${id}/favorite`, {
+      const res = await mutatingFetch(`/api/boards/${id}/favorite`, {
         method: 'POST',
       });
 
@@ -253,7 +254,7 @@ export const DashboardView: React.FC = () => {
     if (!trashTarget) return;
     setIsTrashing(true);
     try {
-      const res = await fetch(`/api/boards/${trashTarget.id}`, {
+      const res = await mutatingFetch(`/api/boards/${trashTarget.id}`, {
         method: 'DELETE',
       });
 
@@ -274,7 +275,7 @@ export const DashboardView: React.FC = () => {
 
   const handleRestoreBoard = async (id: string) => {
     try {
-      const res = await fetch(`/api/boards/${id}/restore`, {
+      const res = await mutatingFetch(`/api/boards/${id}/restore`, {
         method: 'POST',
       });
 
@@ -294,7 +295,7 @@ export const DashboardView: React.FC = () => {
     if (!permDeleteTarget) return;
     setIsPermDeleting(true);
     try {
-      const res = await fetch(`/api/boards/${permDeleteTarget.id}/permanent`, {
+      const res = await mutatingFetch(`/api/boards/${permDeleteTarget.id}/permanent`, {
         method: 'DELETE',
       });
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Tldraw, type Editor, type TLStore } from 'tldraw';
 import type { Board } from '@openboard/shared';
+import { mutatingFetch } from '../api/client.js';
 import {
   TldrawDocumentAdapter,
   BoardCanvasController,
@@ -144,7 +145,7 @@ export const BoardCanvasView: React.FC = () => {
 
     setIsRenaming(true);
     try {
-      const response = await fetch(`/api/boards/${board.metadata.id}`, {
+      const response = await mutatingFetch(`/api/boards/${board.metadata.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: trimmed }),

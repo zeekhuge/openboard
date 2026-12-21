@@ -43,6 +43,7 @@ export function createLiveSyncRouter(boardService: BoardService, eventBus: Board
             boardId,
             document: payload.document,
             reason: payload.reason,
+            authorId: payload.authorId,
           })}\n\n`,
         );
       }
@@ -57,6 +58,7 @@ export function createLiveSyncRouter(boardService: BoardService, eventBus: Board
             boardId,
             metadata: payload.metadata,
             reason: payload.reason,
+            authorId: payload.authorId,
           })}\n\n`,
         );
       }

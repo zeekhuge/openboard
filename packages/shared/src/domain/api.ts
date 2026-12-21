@@ -26,3 +26,11 @@ export interface ApiResponse<T> {
 
 export type BoardListResponse = ApiResponse<BoardSummary[]>;
 export type BoardResponse = ApiResponse<Board>;
+
+/**
+ * Header carrying the identifier of the browser session that authored a change.
+ *
+ * The server copies the value onto the live-update frames it broadcasts, so the
+ * authoring session can recognise its own work and skip re-applying it.
+ */
+export const CLIENT_ID_HEADER = 'x-openboard-client-id';

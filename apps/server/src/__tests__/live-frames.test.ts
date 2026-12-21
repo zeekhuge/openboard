@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOpenBoardServer } from '../server.js';
 import { SQLiteBoardRepository } from '@openboard/storage';
+import { CLIENT_ID_HEADER } from '@openboard/shared';
 
 interface LiveFrame {
   type: string;
@@ -9,6 +10,7 @@ interface LiveFrame {
   metadata?: Record<string, unknown>;
   document?: { schemaVersion: number; records: Record<string, unknown> };
   reason?: string;
+  authorId?: string;
 }
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -216,6 +218,114 @@ test('Live-update frames - metadata frames stay lean and document frames carry t
     assert.ok(summary);
     assert.equal(summary.name, 'Renamed Over The Wire');
     assert.equal(summary.thumbnail, preview);
+  } finally {
+    abortController.abort();
+    await server.stop();
+    repository.close();
+  }
+});
+
+test('Live-update frames - name the session that authored the change', async () => {
+  const repository = new SQLiteBoardRepository({ dbPath: ':memory:' });
+  const server = createOpenBoardServer({ port: 0, repository });
+  const info = await server.start(0);
+  const abortController = new AbortController();
+
+  try {
+    const createRes = await fetch(`${info.url}/api/boards`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Authored Frames' }),
+    });
+    assert.equal(createRes.status, 201);
+    const board = (await createRes.json()).data;
+    const boardId = board.metadata.id;
+
+    const stream = await LiveStream.open(
+      `${info.url}/api/boards/${boardId}/live`,
+      abortController.signal,
+    );
+    assert.ok(await stream.waitFor((frame) => frame.type === 'connected'));
+
+    // A save made by a browser session names that session as the author
+    const clientId = 'tab-7f3c9d21';
+    const document = {
+      schemaVersion: 1,
+      records: {
+        'document:document': {
+          typeName: 'document',
+          id: 'document:document',
+          name: '',
+          meta: {},
+          gridSize: 10,
+        },
+        'page:page': { typeName: 'page', id: 'page:page', name: 'Page 1', index: 'a1', meta: {} },
+        'shape:drawn_after_the_snapshot': {
+          typeName: 'shape',
+          id: 'shape:drawn_after_the_snapshot',
+          type: 'geo',
+          x: 20,
+          y: 20,
+          props: { geo: 'rectangle', fill: 'solid', color: 'blue' },
+        },
+      },
+    };
+
+    const patchRes = await fetch(`${info.url}/api/boards/${boardId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', [CLIENT_ID_HEADER]: clientId },
+      body: JSON.stringify({ document }),
+    });
+    assert.equal(patchRes.status, 200);
+    await patchRes.json();
+
+    const documentFrame = await stream.waitFor((frame) => frame.type === 'canvas_updated');
+    assert.ok(documentFrame, 'a canvas change must emit a document frame');
+    assert.equal(
+      documentFrame.authorId,
+      clientId,
+      'the document frame must name the session that authored the change',
+    );
+
+    const metadataFrame = await stream.waitFor((frame) => frame.type === 'board_updated');
+    assert.ok(metadataFrame, 'every change emits a metadata frame');
+    assert.equal(
+      metadataFrame.authorId,
+      clientId,
+      'the metadata frame must name the session that authored the change',
+    );
+
+    // The board on disk holds the document the save carried
+    const detailRes = await fetch(`${info.url}/api/boards/${boardId}`);
+    assert.equal(detailRes.status, 200);
+    const detail = (await detailRes.json()).data;
+    assert.ok(detail.document.records['shape:drawn_after_the_snapshot']);
+
+    // A change that came from outside a browser session carries no author, so
+    // every listener applies it
+    const agentRes = await fetch(`${info.url}/api/boards/${boardId}/canvas/shapes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ shapes: [{ id: 'shape:agent_box', x: 40, y: 40 }] }),
+    });
+    assert.equal(agentRes.status, 201);
+    await agentRes.json();
+
+    const agentFrame = await stream.waitFor(
+      (frame) =>
+        frame.type === 'canvas_updated' && Boolean(frame.document?.records['shape:agent_box']),
+    );
+    assert.ok(agentFrame, 'a change from outside a browser session must emit a document frame');
+    assert.equal(
+      agentFrame.authorId,
+      undefined,
+      'a change from outside a browser session must not name an author',
+    );
+
+    const agentMetadataFrame = await stream.waitFor(
+      (frame) => frame.type === 'board_updated' && frame.authorId === undefined,
+    );
+    assert.ok(agentMetadataFrame, 'a change from outside a browser session emits a metadata frame');
   } finally {
     abortController.abort();
     await server.stop();

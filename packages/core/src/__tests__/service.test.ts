@@ -155,6 +155,61 @@ test('BoardService live-update contract - lean metadata frame, document frame on
   assert.ok(frameBytes < 512, `metadata frame must stay small, got ${frameBytes} bytes`);
 });
 
+test('BoardService live-update contract - frames name the session that authored the change', async () => {
+  const repository = new MemoryBoardRepository();
+  const eventBus = new BoardEventBus();
+  const service = new BoardService(repository, eventBus);
+
+  const metadataAuthors: Array<string | undefined> = [];
+  const documentAuthors: Array<string | undefined> = [];
+
+  eventBus.on('board:updated', (payload) => {
+    metadataAuthors.push(payload.authorId);
+  });
+  eventBus.on('canvas:updated', (payload) => {
+    documentAuthors.push(payload.authorId);
+  });
+
+  const board = await service.createBoard({ name: 'Authorship' });
+  const boardId = board.metadata.id;
+
+  // A change made by a browser session names that session on both frames
+  await service.updateBoard(boardId, { name: 'Renamed Board' }, { authorId: 'tab-1' });
+
+  assert.equal(metadataAuthors.length, 1);
+  assert.equal(metadataAuthors[0], 'tab-1');
+  assert.equal(documentAuthors.length, 0);
+
+  const document: BoardDocument = {
+    schemaVersion: 1,
+    records: {
+      ...board.document.records,
+      'shape:box': {
+        typeName: 'shape',
+        id: 'shape:box',
+        type: 'geo',
+        x: 0,
+        y: 0,
+        props: { geo: 'rectangle', fill: 'solid' },
+      },
+    },
+  };
+
+  await service.updateBoard(boardId, { document }, { authorId: 'tab-1' });
+
+  assert.equal(metadataAuthors.length, 2);
+  assert.equal(metadataAuthors[1], 'tab-1');
+  assert.equal(documentAuthors.length, 1);
+  assert.equal(documentAuthors[0], 'tab-1');
+
+  // A change made outside a browser session, such as by an AI agent, names nobody
+  await service.updateBoard(boardId, { name: 'Renamed Again' });
+
+  assert.equal(metadataAuthors.length, 3);
+  assert.equal(metadataAuthors[2], undefined);
+  assert.equal(documentAuthors.length, 1);
+});
+
 test('BoardService with SQLiteBoardRepository (:memory:) behaves identically', async () => {
   const repository = new SQLiteBoardRepository({ dbPath: ':memory:' });
   const service = new BoardService(repository);

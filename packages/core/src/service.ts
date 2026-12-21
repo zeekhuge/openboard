@@ -15,9 +15,23 @@ import { isSameDocument } from './document.js';
 import type { BoardEventBus } from './events.js';
 
 /**
+ * Options that attribute a board mutation to the session that authored it.
+ */
+export interface BoardMutationOptions {
+  /**
+   * Identifier of the browser session that made the change.
+   *
+   * Forwarded to the live-update frames so the authoring session can recognise
+   * its own work. Absent for changes made outside a browser session, such as an
+   * AI agent mutating the board.
+   */
+  authorId?: string;
+}
+
+/**
  * Options for a single board update.
  */
-export interface UpdateBoardOptions {
+export interface UpdateBoardOptions extends BoardMutationOptions {
   /**
    * Human readable cause of the change, forwarded to the live-update frames.
    */
@@ -85,7 +99,10 @@ export class BoardService {
   /**
    * Creates a new board with sane defaults.
    */
-  async createBoard(input: CreateBoardInput = {}): Promise<Board> {
+  async createBoard(
+    input: CreateBoardInput = {},
+    options: BoardMutationOptions = {},
+  ): Promise<Board> {
     const now = new Date().toISOString();
     const id = generateBoardId();
     const name = input.name?.trim() || 'Untitled Board';
@@ -108,7 +125,7 @@ export class BoardService {
     };
 
     await this.repository.createBoard(board);
-    this.eventBus?.emit('board:created', { boardId: id, board });
+    this.eventBus?.emit('board:created', { boardId: id, board, authorId: options.authorId });
 
     return board;
   }
@@ -154,6 +171,7 @@ export class BoardService {
       boardId: id,
       metadata: toMetadataUpdate(updatedMetadata),
       reason: options.reason,
+      authorId: options.authorId,
     });
 
     if (documentChanged) {
@@ -161,6 +179,7 @@ export class BoardService {
         boardId: id,
         document: updatedBoard.document,
         reason: options.reason,
+        authorId: options.authorId,
       });
     }
 
@@ -170,34 +189,42 @@ export class BoardService {
   /**
    * Convenience method to rename a board.
    */
-  async renameBoard(id: BoardId, newName: string): Promise<Board> {
+  async renameBoard(
+    id: BoardId,
+    newName: string,
+    options: BoardMutationOptions = {},
+  ): Promise<Board> {
     if (!newName || typeof newName !== 'string' || newName.trim().length === 0) {
       throw new BoardValidationError('A non-empty board name is required.');
     }
-    return this.updateBoard(id, { name: newName.trim() });
+    return this.updateBoard(id, { name: newName.trim() }, options);
   }
 
   /**
    * Toggles the favorite status of a board.
    */
-  async toggleFavorite(id: BoardId): Promise<Board> {
+  async toggleFavorite(id: BoardId, options: BoardMutationOptions = {}): Promise<Board> {
     const existing = await this.getBoard(id);
-    return this.updateBoard(id, {
-      favorite: !existing.metadata.favorite,
-    });
+    return this.updateBoard(
+      id,
+      {
+        favorite: !existing.metadata.favorite,
+      },
+      options,
+    );
   }
 
   /**
    * Deletes a board by ID.
    */
-  async deleteBoard(id: BoardId): Promise<boolean> {
+  async deleteBoard(id: BoardId, options: BoardMutationOptions = {}): Promise<boolean> {
     if (!id || typeof id !== 'string') {
       throw new BoardValidationError('A valid board ID is required.');
     }
     const cleanId = id.trim();
     const success = await this.repository.deleteBoard(cleanId);
     if (success) {
-      this.eventBus?.emit('board:deleted', { boardId: cleanId });
+      this.eventBus?.emit('board:deleted', { boardId: cleanId, authorId: options.authorId });
     }
     return success;
   }
@@ -205,14 +232,14 @@ export class BoardService {
   /**
    * Restores a deleted board by ID.
    */
-  async restoreBoard(id: BoardId): Promise<boolean> {
+  async restoreBoard(id: BoardId, options: BoardMutationOptions = {}): Promise<boolean> {
     if (!id || typeof id !== 'string') {
       throw new BoardValidationError('A valid board ID is required.');
     }
     const cleanId = id.trim();
     const success = await this.repository.restoreBoard(cleanId);
     if (success) {
-      this.eventBus?.emit('board:restored', { boardId: cleanId });
+      this.eventBus?.emit('board:restored', { boardId: cleanId, authorId: options.authorId });
     }
     return success;
   }
@@ -220,14 +247,14 @@ export class BoardService {
   /**
    * Permanently deletes a board from storage.
    */
-  async permanentDeleteBoard(id: BoardId): Promise<boolean> {
+  async permanentDeleteBoard(id: BoardId, options: BoardMutationOptions = {}): Promise<boolean> {
     if (!id || typeof id !== 'string') {
       throw new BoardValidationError('A valid board ID is required.');
     }
     const cleanId = id.trim();
     const success = await this.repository.permanentDeleteBoard(cleanId);
     if (success) {
-      this.eventBus?.emit('board:deleted', { boardId: cleanId });
+      this.eventBus?.emit('board:deleted', { boardId: cleanId, authorId: options.authorId });
     }
     return success;
   }
@@ -235,7 +262,11 @@ export class BoardService {
   /**
    * Duplicates an existing board with a new ID and updated timestamp.
    */
-  async duplicateBoard(id: BoardId, newName?: string): Promise<Board> {
+  async duplicateBoard(
+    id: BoardId,
+    newName?: string,
+    options: BoardMutationOptions = {},
+  ): Promise<Board> {
     const source = await this.getBoard(id);
     const now = new Date().toISOString();
     const newId = generateBoardId();
@@ -254,7 +285,11 @@ export class BoardService {
     };
 
     await this.repository.createBoard(duplicatedBoard);
-    this.eventBus?.emit('board:created', { boardId: newId, board: duplicatedBoard });
+    this.eventBus?.emit('board:created', {
+      boardId: newId,
+      board: duplicatedBoard,
+      authorId: options.authorId,
+    });
 
     return duplicatedBoard;
   }
