@@ -8,6 +8,7 @@ import {
   BoardCanvasController,
   useBoardAutosave,
   useBoardLiveSync,
+  useBoardPreview,
 } from '../canvas/index.js';
 import { IconArrowLeft, IconEdit, IconAlertCircle } from '../components/icons/Icons.js';
 import { Button } from '../components/ui/Button.js';
@@ -58,6 +59,13 @@ export const BoardCanvasView: React.FC = () => {
       setBoard((prev) => (prev ? { ...prev, metadata: { ...prev.metadata, ...metadata } } : null));
       setTitleInput(metadata.name);
     },
+  });
+
+  // The board preview travels on its own schedule, and once more when the
+  // board view goes away.
+  useBoardPreview({
+    boardId: id || '',
+    controller,
   });
 
   // Fetch and initialize board

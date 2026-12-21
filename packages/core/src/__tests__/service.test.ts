@@ -268,6 +268,81 @@ test('BoardService document revisions - the canvas document carries a revision t
   assert.ok(stored.document.records['shape:other']);
 });
 
+test('BoardService board previews - refreshing a preview leaves the canvas document and the revision alone', async () => {
+  const repository = new MemoryBoardRepository();
+  const eventBus = new BoardEventBus();
+  const service = new BoardService(repository, eventBus);
+
+  const metadataFrames: BoardMetadataUpdate[] = [];
+  const documentFrames: BoardDocument[] = [];
+
+  eventBus.on('board:updated', (payload) => {
+    metadataFrames.push(payload.metadata);
+  });
+  eventBus.on('canvas:updated', (payload) => {
+    documentFrames.push(payload.document);
+  });
+
+  const board = await service.createBoard({ name: 'Previews' });
+  const boardId = board.metadata.id;
+
+  const document: BoardDocument = {
+    schemaVersion: 1,
+    records: {
+      'shape:box': { typeName: 'shape', id: 'shape:box', type: 'geo', x: 0, y: 0, props: {} },
+    },
+  };
+
+  const saved = await service.updateBoard(boardId, { document });
+  assert.equal(saved.metadata.revision, 1);
+
+  const metadataFramesBeforePreview = metadataFrames.length;
+  const documentFramesBeforePreview = documentFrames.length;
+
+  const preview = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" /></svg>';
+  const refreshed = await service.updateBoardThumbnail(boardId, preview);
+
+  assert.equal(refreshed.metadata.thumbnail, preview, 'the preview must be stored');
+  assert.equal(refreshed.metadata.revision, 1, 'a preview must leave the revision alone');
+  assert.deepEqual(
+    refreshed.document,
+    saved.document,
+    'a preview must leave the canvas document alone',
+  );
+  assert.equal(
+    refreshed.metadata.updatedAt,
+    saved.metadata.updatedAt,
+    'a preview must leave the board timestamp alone',
+  );
+
+  assert.equal(
+    metadataFrames.length - metadataFramesBeforePreview,
+    1,
+    'a preview refresh emits one metadata frame',
+  );
+  assert.equal(
+    documentFrames.length - documentFramesBeforePreview,
+    0,
+    'a preview refresh emits no document frame',
+  );
+  assert.ok(
+    !JSON.stringify(metadataFrames[metadataFrames.length - 1]).includes('svg'),
+    'the metadata frame must not carry the preview',
+  );
+
+  // The board on disk holds the canvas document it held before
+  const stored = await service.getBoard(boardId);
+  assert.equal(stored.metadata.thumbnail, preview);
+  assert.equal(stored.metadata.revision, 1);
+  assert.deepEqual(stored.document, saved.document);
+
+  // A write that carries the preview and nothing else is a preview refresh too
+  const viaUpdate = await service.updateBoard(boardId, { thumbnail: '<svg></svg>' });
+  assert.equal(viaUpdate.metadata.thumbnail, '<svg></svg>');
+  assert.equal(viaUpdate.metadata.revision, 1);
+  assert.deepEqual(viaUpdate.document, saved.document);
+});
+
 test('BoardService with SQLiteBoardRepository (:memory:) behaves identically', async () => {
   const repository = new SQLiteBoardRepository({ dbPath: ':memory:' });
   const service = new BoardService(repository);

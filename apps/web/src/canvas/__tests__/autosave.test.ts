@@ -32,7 +32,8 @@ interface CapturedRequest {
   url: string;
   method: string;
   headers: Headers;
-  body: { document: BoardDocument; thumbnail?: string | null; revision?: number };
+  rawBody: string;
+  body: { document: BoardDocument; revision?: number };
 }
 
 /**
@@ -94,6 +95,7 @@ test('the autosave sends the session identifier with every save', async () => {
         url: String(input),
         method: init?.method ?? 'GET',
         headers: new Headers(init?.headers),
+        rawBody: String(init?.body),
         body: JSON.parse(String(init?.body)),
       });
       return new Response(JSON.stringify({ success: true }), {
@@ -126,6 +128,109 @@ test('the autosave sends the session identifier with every save', async () => {
   }
 });
 
+test('an autosave request carries no board preview', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalSessionStorage = globalThis.sessionStorage;
+  const requests: CapturedRequest[] = [];
+
+  try {
+    globalThis.sessionStorage = new FakeSessionStorage() as unknown as Storage;
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({
+        url: String(input),
+        method: init?.method ?? 'GET',
+        headers: new Headers(init?.headers),
+        rawBody: String(init?.body),
+        body: JSON.parse(String(init?.body)),
+      });
+      return new Response(JSON.stringify({ success: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const { controller, drawShape } = createTestCanvas();
+    const autosave = new BoardAutosave({
+      boardId: 'board-1',
+      getController: () => controller,
+      debounceMs: 0,
+    });
+    autosave.start();
+
+    drawShape('shape:first');
+    await delay(80);
+
+    assert.equal(requests.length, 1);
+    const body = JSON.parse(requests[0]!.rawBody) as Record<string, unknown>;
+    assert.ok(!Object.hasOwn(body, 'thumbnail'), 'an autosave must not carry a preview');
+    assert.ok(!Object.hasOwn(body, 'preview'), 'an autosave must not carry a preview');
+    assert.deepEqual(
+      Object.keys(body).sort(),
+      ['document'],
+      'an autosave must carry the canvas document and nothing else',
+    );
+
+    autosave.stop();
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.sessionStorage = originalSessionStorage;
+  }
+});
+
+test('an autosave request is about the size of the canvas document alone', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalSessionStorage = globalThis.sessionStorage;
+  const requests: CapturedRequest[] = [];
+
+  try {
+    globalThis.sessionStorage = new FakeSessionStorage() as unknown as Storage;
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({
+        url: String(input),
+        method: init?.method ?? 'GET',
+        headers: new Headers(init?.headers),
+        rawBody: String(init?.body),
+        body: JSON.parse(String(init?.body)),
+      });
+      return new Response(JSON.stringify({ success: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const shapeIds = Array.from({ length: 300 }, (_unused, index) => `shape:shape_${index}`);
+    const { controller, drawShape } = createTestCanvas({ shapes: shapeIds });
+    const autosave = new BoardAutosave({
+      boardId: 'board-1',
+      getController: () => controller,
+      debounceMs: 0,
+    });
+    autosave.start();
+
+    drawShape('shape:new');
+    await delay(200);
+
+    assert.equal(requests.length, 1);
+    const documentBytes = JSON.stringify(requests[0]!.body.document).length;
+    assert.ok(
+      documentBytes > 50_000,
+      `the canvas document must weigh something, got ${documentBytes} bytes`,
+    );
+
+    assert.ok(
+      requests[0]!.rawBody.length <= documentBytes * 1.05,
+      `the request must be about the size of the canvas document alone, got ${requests[0]!.rawBody.length} bytes for a document of ${documentBytes} bytes`,
+    );
+
+    autosave.stop();
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.sessionStorage = originalSessionStorage;
+  }
+});
+
 test('a change made while a save is in flight is saved by a second request', async () => {
   const originalFetch = globalThis.fetch;
   const originalSessionStorage = globalThis.sessionStorage;
@@ -140,6 +245,7 @@ test('a change made while a save is in flight is saved by a second request', asy
         url: String(input),
         method: init?.method ?? 'GET',
         headers: new Headers(init?.headers),
+        rawBody: String(init?.body),
         body: JSON.parse(String(init?.body)),
       });
       if (requests.length === 1) {
@@ -274,6 +380,7 @@ test('a save the server refuses as a conflict rebases onto the current board and
         url: String(input),
         method: init?.method ?? 'GET',
         headers: new Headers(init?.headers),
+        rawBody: String(init?.body),
         body: JSON.parse(String(init?.body)),
       });
 
@@ -344,6 +451,7 @@ test('a save that keeps being refused as a conflict is given up on', async () =>
         url: String(input),
         method: init?.method ?? 'GET',
         headers: new Headers(init?.headers),
+        rawBody: String(init?.body),
         body: JSON.parse(String(init?.body)),
       });
 

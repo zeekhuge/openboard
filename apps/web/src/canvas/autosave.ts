@@ -52,6 +52,10 @@ function readConflictingBoard(body: unknown): Board | null {
  * autosave rebases onto it: the document the server holds is merged into the
  * canvas with the same rules as any other remote change, so the work the
  * author has not saved survives and the other writer's work is kept.
+ *
+ * A save carries the canvas document alone. The board preview is a rendering
+ * of that canvas and travels on its own schedule, so a save stays as small as
+ * the canvas it carries.
  */
 export class BoardAutosave {
   private readonly boardId: BoardId;
@@ -205,11 +209,8 @@ export class BoardAutosave {
     let current = capture;
 
     for (let attempt = 1; attempt <= MAX_SAVE_ATTEMPTS; attempt++) {
-      const thumbnail: string | null = await controller.generateThumbnailSvg().catch(() => null);
-
       const payload: BoardSavePayload = {
         document: current.document,
-        thumbnail,
         revision: this.revision,
       };
 

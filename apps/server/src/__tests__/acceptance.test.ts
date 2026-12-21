@@ -345,6 +345,79 @@ test('Document revisions - a write based on a stale revision is refused and the 
   }
 });
 
+test('Board previews - a preview upload leaves the canvas document and its revision alone', async () => {
+  const repository = new SQLiteBoardRepository({ dbPath: ':memory:' });
+  const server = createOpenBoardServer({ port: 0, repository });
+  const info = await server.start(0);
+  const api = info.url;
+
+  try {
+    const createRes = await fetch(`${api}/api/boards`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Previews' }),
+    });
+    assert.equal(createRes.status, 201);
+    const board = (await createRes.json()).data;
+    const boardId = board.metadata.id;
+
+    const saveRes = await fetch(`${api}/api/boards/${boardId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ document: documentWith('shape:first') }),
+    });
+    assert.equal(saveRes.status, 200);
+    const saved = (await saveRes.json()).data;
+    assert.equal(saved.metadata.revision, 1);
+
+    // The preview is uploaded on its own, as raw SVG
+    const preview =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" /></svg>';
+    const previewRes = await fetch(`${api}/api/boards/${boardId}/thumbnail`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ thumbnail: preview }),
+    });
+    assert.equal(previewRes.status, 200);
+    const previewBody = (await previewRes.json()).data;
+    assert.equal(previewBody.metadata.thumbnail, preview);
+    assert.equal(
+      previewBody.metadata.revision,
+      1,
+      'a preview upload must leave the revision alone',
+    );
+    assert.equal(
+      previewBody.metadata.updatedAt,
+      saved.metadata.updatedAt,
+      'a preview upload must leave the board timestamp alone',
+    );
+
+    // The board on disk still holds the canvas document it held before
+    const detailRes = await fetch(`${api}/api/boards/${boardId}`);
+    assert.equal(detailRes.status, 200);
+    const detail = (await detailRes.json()).data;
+    assert.equal(detail.metadata.thumbnail, preview, 'the preview must be stored');
+    assert.equal(detail.metadata.revision, 1, 'a preview upload must leave the revision alone');
+    assert.ok(detail.document.records['shape:first'], 'the canvas document must survive');
+    assert.equal(
+      detail.metadata.updatedAt,
+      saved.metadata.updatedAt,
+      'a preview upload must leave the board timestamp alone',
+    );
+
+    // The dashboard still carries the preview
+    const listRes = await fetch(`${api}/api/boards`);
+    assert.equal(listRes.status, 200);
+    const list = (await listRes.json()).data;
+    const summary = list.find((entry: { id: string }) => entry.id === boardId);
+    assert.ok(summary);
+    assert.equal(summary.thumbnail, preview, 'the board list must carry the preview');
+  } finally {
+    await server.stop();
+    repository.close();
+  }
+});
+
 test('Document revisions - a write that predates an agent write is refused and the agent shapes survive', async () => {
   const repository = new SQLiteBoardRepository({ dbPath: ':memory:' });
   const server = createOpenBoardServer({ port: 0, repository });

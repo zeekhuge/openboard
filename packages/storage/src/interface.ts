@@ -43,6 +43,16 @@ export interface BoardRepository {
   updateBoard(board: Board): Promise<void>;
 
   /**
+   * Updates the rendered preview of an existing board.
+   *
+   * Touches the preview alone: the canvas document, its revision and the
+   * board's timestamp are left exactly as they are, so a refreshed preview can
+   * never take the board backwards.
+   * Throws StorageOperationError if the board does not exist.
+   */
+  updateBoardThumbnail(id: BoardId, thumbnail: string | null): Promise<void>;
+
+  /**
    * Soft deletes a board by ID.
    * Returns true if deleted, false if not found.
    */

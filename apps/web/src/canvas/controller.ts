@@ -184,7 +184,11 @@ export class BoardCanvasController {
   }
 
   /**
-   * Generates a lightweight SVG data URL thumbnail of the current board canvas.
+   * Renders the current board canvas as a raw SVG preview.
+   *
+   * The preview is stored as it comes out of here: a raw SVG is a third of the
+   * size of the base64 data URL it replaces and needs no decoding on the way
+   * to the dashboard.
    * Returns null if the board has no shapes or if rendering fails.
    */
   async generateThumbnailSvg(): Promise<string | null> {
@@ -200,7 +204,7 @@ export class BoardCanvasController {
         padding: 16,
       });
       if (result && result.svg) {
-        return `data:image/svg+xml;utf8,${encodeURIComponent(result.svg)}`;
+        return result.svg;
       }
     } catch (err) {
       console.warn('[BoardCanvasController] Failed to generate SVG thumbnail:', err);

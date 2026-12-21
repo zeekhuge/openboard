@@ -91,6 +91,14 @@ export class MemoryBoardRepository implements BoardRepository {
     this.boards.set(board.metadata.id, structuredClone(board));
   }
 
+  async updateBoardThumbnail(id: BoardId, thumbnail: string | null): Promise<void> {
+    const board = this.boards.get(id);
+    if (!board) {
+      throw new StorageOperationError(`Board with ID "${id}" does not exist.`);
+    }
+    board.metadata.thumbnail = thumbnail;
+  }
+
   async deleteBoard(id: BoardId): Promise<boolean> {
     const board = this.boards.get(id);
     if (!board) {

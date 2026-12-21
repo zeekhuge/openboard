@@ -342,3 +342,98 @@ test('Live-update frames - name the session that authored the change', async () 
     repository.close();
   }
 });
+
+test('Live-update frames - a preview upload emits no document frame and keeps the preview out of the frame', async () => {
+  const repository = new SQLiteBoardRepository({ dbPath: ':memory:' });
+  const server = createOpenBoardServer({ port: 0, repository });
+  const info = await server.start(0);
+  const abortController = new AbortController();
+
+  try {
+    const createRes = await fetch(`${info.url}/api/boards`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Preview Frames' }),
+    });
+    assert.equal(createRes.status, 201);
+    const board = (await createRes.json()).data;
+    const boardId = board.metadata.id;
+
+    const document = {
+      schemaVersion: 1,
+      records: {
+        'document:document': {
+          typeName: 'document',
+          id: 'document:document',
+          name: '',
+          meta: {},
+          gridSize: 10,
+        },
+        'page:page': { typeName: 'page', id: 'page:page', name: 'Page 1', index: 'a1', meta: {} },
+        'shape:drawn': {
+          typeName: 'shape',
+          id: 'shape:drawn',
+          type: 'geo',
+          x: 10,
+          y: 10,
+          props: { geo: 'rectangle', fill: 'solid', color: 'blue' },
+        },
+      },
+    };
+
+    const saveRes = await fetch(`${info.url}/api/boards/${boardId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ document }),
+    });
+    assert.equal(saveRes.status, 200);
+    await saveRes.json();
+
+    const stream = await LiveStream.open(
+      `${info.url}/api/boards/${boardId}/live`,
+      abortController.signal,
+    );
+    assert.ok(await stream.waitFor((frame) => frame.type === 'connected'));
+
+    const preview = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" /></svg>';
+    const framesBeforePreview = stream.received.length;
+
+    const previewRes = await fetch(`${info.url}/api/boards/${boardId}/thumbnail`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ thumbnail: preview }),
+    });
+    assert.equal(previewRes.status, 200);
+    await previewRes.json();
+
+    await delay(300);
+    const framesAfterPreview = stream.received.slice(framesBeforePreview);
+
+    assert.equal(
+      framesAfterPreview.filter((frame) => frame.type === 'canvas_updated').length,
+      0,
+      'a preview upload must not emit a document frame',
+    );
+    assert.equal(
+      framesAfterPreview.filter((frame) => frame.type === 'board_updated').length,
+      1,
+      'a preview upload emits exactly one metadata frame',
+    );
+
+    const rawMetadataFrame = stream.rawFor('board_updated');
+    assert.ok(rawMetadataFrame);
+    assert.ok(
+      !rawMetadataFrame.includes('svg'),
+      'a live-update frame must not carry the board preview',
+    );
+    assert.ok(
+      !Object.hasOwn(framesAfterPreview[0] ?? {}, 'thumbnail') &&
+        !Object.hasOwn(framesAfterPreview[0] ?? {}, 'preview'),
+      'a live-update frame must not carry the board preview',
+    );
+  } finally {
+    abortController.abort();
+    await server.stop();
+    repository.close();
+  }
+});

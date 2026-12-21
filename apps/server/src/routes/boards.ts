@@ -100,6 +100,30 @@ export function createBoardsRouter(boardService: BoardService): Router {
     }
   });
 
+  // PATCH /api/boards/:id/thumbnail
+  router.patch('/:id/thumbnail', async (req, res, next) => {
+    try {
+      const { thumbnail } = req.body || {};
+
+      if (thumbnail === undefined) {
+        throw new BoardValidationError('A thumbnail is required.');
+      }
+
+      if (thumbnail !== null && typeof thumbnail !== 'string') {
+        throw new BoardValidationError('The thumbnail must be a string.');
+      }
+
+      const board = await boardService.updateBoardThumbnail(req.params.id, thumbnail, {
+        authorId: readClientId(req),
+      });
+
+      // The canvas document did not change, so it is not sent back.
+      res.status(200).json({ success: true, data: { metadata: board.metadata } });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // POST /api/boards/:id/duplicate
   router.post('/:id/duplicate', async (req, res, next) => {
     try {

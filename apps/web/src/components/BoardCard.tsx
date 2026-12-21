@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import type { BoardSummary } from '@openboard/shared';
 import {
   IconStar,
@@ -12,6 +12,7 @@ import {
   IconClose,
   IconGrid,
 } from './icons/Icons.js';
+import { toThumbnailImageSource } from './boardThumbnail.js';
 
 export interface BoardCardProps {
   board: BoardSummary;
@@ -76,6 +77,12 @@ export const BoardCard: React.FC<BoardCardProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
+
+  // The preview is encoded once per stored preview, not once per render.
+  const previewSource = useMemo(
+    () => (board.thumbnail ? toThumbnailImageSource(board.thumbnail) : null),
+    [board.thumbnail],
+  );
 
   // Close context menu on outside click or Escape
   useEffect(() => {
@@ -145,9 +152,9 @@ export const BoardCard: React.FC<BoardCardProps> = ({
       {/* Thumbnail Area with inner clipping to prevent menu cutoff */}
       <div className="board-card-thumbnail-wrapper">
         <div className="board-card-thumbnail-inner">
-          {board.thumbnail ? (
+          {previewSource ? (
             <img
-              src={board.thumbnail}
+              src={previewSource}
               alt={`${board.name} preview`}
               className="board-card-thumbnail-img"
               loading="lazy"

@@ -201,6 +201,53 @@ test('SQLiteBoardRepository - Update metadata and document', async () => {
   repository.close();
 });
 
+test('SQLiteBoardRepository - a preview update touches the preview alone', async () => {
+  const repository = new SQLiteBoardRepository({ dbPath: ':memory:' });
+
+  const board: Board = {
+    metadata: {
+      id: 'preview-1',
+      name: 'Preview Board',
+      createdAt: '2026-08-14T01:00:00.000Z',
+      updatedAt: '2026-08-14T01:00:00.000Z',
+      favorite: false,
+      thumbnail: null,
+      revision: 3,
+    },
+    document: {
+      schemaVersion: 1,
+      records: {
+        'shape:box': { id: 'shape:box', typeName: 'shape', type: 'geo', x: 10, y: 10 },
+      },
+    },
+  };
+
+  await repository.createBoard(board);
+
+  const preview = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" /></svg>';
+  await repository.updateBoardThumbnail('preview-1', preview);
+
+  const fetched = await repository.getBoard('preview-1');
+  assert.ok(fetched);
+  assert.equal(fetched.metadata.thumbnail, preview, 'the preview must be stored');
+  assert.equal(fetched.metadata.revision, 3, 'a preview update must leave the revision alone');
+  assert.equal(
+    fetched.metadata.updatedAt,
+    '2026-08-14T01:00:00.000Z',
+    'a preview update must leave the board timestamp alone',
+  );
+  assert.deepEqual(
+    fetched.document,
+    board.document,
+    'a preview update must leave the canvas document alone',
+  );
+
+  const summaries = await repository.listBoards();
+  assert.equal(summaries[0]?.thumbnail, preview, 'the board list must carry the preview');
+
+  repository.close();
+});
+
 test('SQLiteBoardRepository - the document revision is stored and survives a restart', async () => {
   const dbPath = createTempDbPath();
   const repo1 = new SQLiteBoardRepository({ dbPath });

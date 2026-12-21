@@ -74,6 +74,7 @@ export class SQLiteBoardRepository implements BoardRepository {
   private readonly stmtUpdate: Database.Statement<
     [string, string | null, string, number, string | null, string, number, string]
   >;
+  private readonly stmtUpdateThumbnail: Database.Statement<[string | null, string]>;
   private readonly stmtSoftDelete: Database.Statement<[string, string]>;
   private readonly stmtRestore: Database.Statement<[string, string]>;
   private readonly stmtPermanentDelete: Database.Statement<[string]>;
@@ -118,6 +119,10 @@ export class SQLiteBoardRepository implements BoardRepository {
       `UPDATE boards
        SET name = ?, description = ?, updated_at = ?, favorite = ?, thumbnail = ?, document = ?, revision = ?
        WHERE id = ? AND deleted_at IS NULL`,
+    );
+
+    this.stmtUpdateThumbnail = this.db.prepare(
+      'UPDATE boards SET thumbnail = ? WHERE id = ? AND deleted_at IS NULL',
     );
 
     this.stmtSoftDelete = this.db.prepare(
@@ -258,6 +263,24 @@ export class SQLiteBoardRepository implements BoardRepository {
       }
       throw new StorageOperationError(
         `Failed to update board "${board.metadata.id}" in SQLite storage.`,
+        err,
+      );
+    }
+  }
+
+  async updateBoardThumbnail(id: BoardId, thumbnail: string | null): Promise<void> {
+    try {
+      const result = this.stmtUpdateThumbnail.run(thumbnail, id);
+
+      if (result.changes === 0) {
+        throw new StorageOperationError(`Board with ID "${id}" does not exist.`);
+      }
+    } catch (err) {
+      if (err instanceof StorageOperationError) {
+        throw err;
+      }
+      throw new StorageOperationError(
+        `Failed to update the preview of board "${id}" in SQLite storage.`,
         err,
       );
     }

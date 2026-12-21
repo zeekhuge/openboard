@@ -56,6 +56,22 @@ function toMetadataUpdate(metadata: BoardMetadata): BoardMetadataUpdate {
 }
 
 /**
+ * Whether a write carries the board preview and nothing else.
+ *
+ * Such a write is a refresh of the preview, not a change to the board, so it
+ * is applied on its own instead of rewriting the whole board.
+ */
+function isPreviewOnlyUpdate(input: UpdateBoardInput): boolean {
+  return (
+    input.thumbnail !== undefined &&
+    input.document === undefined &&
+    input.name === undefined &&
+    input.description === undefined &&
+    input.favorite === undefined
+  );
+}
+
+/**
  * BoardService is the central domain service for OpenBoard.
  *
  * It is a deep module that acts as the single source of truth for all board
@@ -153,6 +169,11 @@ export class BoardService {
     input: UpdateBoardInput,
     options: UpdateBoardOptions = {},
   ): Promise<Board> {
+    // A write that carries nothing but the preview refreshes the preview alone.
+    if (isPreviewOnlyUpdate(input)) {
+      return this.updateBoardThumbnail(id, input.thumbnail ?? null, options);
+    }
+
     const existing = await this.getBoard(id);
     const now = new Date().toISOString();
 
@@ -207,6 +228,38 @@ export class BoardService {
     }
 
     return updatedBoard;
+  }
+
+  /**
+   * Refreshes the rendered preview of a board.
+   *
+   * The preview is a rendering of the canvas, not part of it, so the write
+   * touches the preview alone: the canvas document, its revision and the
+   * board's timestamp are left exactly as they are. A board on disk can
+   * therefore never regress because a preview was refreshed.
+   *
+   * Emits a metadata frame, but no document frame: the canvas did not change.
+   */
+  async updateBoardThumbnail(
+    id: BoardId,
+    thumbnail: string | null,
+    options: UpdateBoardOptions = {},
+  ): Promise<Board> {
+    const existing = await this.getBoard(id);
+
+    await this.repository.updateBoardThumbnail(id, thumbnail);
+
+    this.eventBus?.emit('board:updated', {
+      boardId: id,
+      metadata: toMetadataUpdate(existing.metadata),
+      reason: options.reason,
+      authorId: options.authorId,
+    });
+
+    return {
+      metadata: { ...existing.metadata, thumbnail },
+      document: existing.document,
+    };
   }
 
   /**

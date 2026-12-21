@@ -54,12 +54,24 @@ export function createTestCanvas(options: TestCanvasOptions = {}): TestCanvas {
     schema: store.schema.serialize(),
   });
 
+  const shapeIds = (): string[] =>
+    Object.keys(store.getStoreSnapshot('document').store)
+      .filter((id) => id.startsWith('shape:'))
+      .sort();
+
   const mockEditor: any = {
     store,
-    getCurrentPageShapes: () => [],
-    getCurrentPageShapeIds: () => new Set(),
+    getCurrentPageShapes: () => shapeIds().map((id) => store.get(id as any)),
+    getCurrentPageShapeIds: () => new Set(shapeIds()),
     getSelectedShapes: () => [],
     getViewportPageBounds: () => ({ x: 0, y: 0, w: 1920, h: 1080 }),
+    getSvgString: async (ids: string[]) => ({
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080">${ids
+        .map((id) => `<rect id="${id}" width="100" height="100" />`)
+        .join('')}</svg>`,
+      width: 1920,
+      height: 1080,
+    }),
   };
 
   const controller = new BoardCanvasController(mockEditor);
@@ -79,11 +91,6 @@ export function createTestCanvas(options: TestCanvasOptions = {}): TestCanvas {
   const removeShape = (id: string): void => {
     store.remove([id as any]);
   };
-
-  const shapeIds = (): string[] =>
-    Object.keys(store.getStoreSnapshot('document').store)
-      .filter((id) => id.startsWith('shape:'))
-      .sort();
 
   return { store, controller, drawShape, updateShape, removeShape, shapeIds };
 }
