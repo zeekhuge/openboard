@@ -21,7 +21,7 @@ await esbuild.build({
   format: 'esm',
   target: 'node18',
   outfile: path.join(__dirname, 'dist/index.js'),
-  external: ['better-sqlite3', 'commander', 'cors', 'express', 'tldraw'],
+  external: ['better-sqlite3', 'commander', 'compression', 'cors', 'express', 'tldraw'],
   sourcemap: false,
   minify: false,
   logLevel: 'info',
